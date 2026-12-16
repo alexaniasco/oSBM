@@ -4,6 +4,7 @@
 #include "StarRoot.hpp"
 #include "StarJson.hpp"
 #include "StarJsonExtra.hpp"
+#include "StarJsonBuilder.hpp"
 
 namespace Star {
 
@@ -64,6 +65,7 @@ QuestTemplateDatabase::QuestTemplateDatabase() {
   assets->queueJsons(files);
   for (auto& qt : files) {
     auto questTemplate = make_shared<QuestTemplate>(assets->json(qt));
+    questTemplate->path = qt;
     if (!m_templates.insert(questTemplate->templateId, questTemplate).second)
       throw StarException(strf("Duplicate quest template '{}'", questTemplate->templateId));
   }
@@ -79,6 +81,28 @@ QuestTemplatePtr QuestTemplateDatabase::questTemplate(String const& templateId) 
     return {};
   }
   return m_templates.get(templateId);
+}
+
+Maybe<String> QuestTemplateDatabase::unpatchedText(String const& templateId, String const& field) const {
+  auto questTemplate = m_templates.maybe(templateId);
+  if (!questTemplate)
+    return {};
+  MutexLocker locker(m_unpatchedMutex);
+  if (!m_unpatchedConfigs.contains(templateId)) {
+    Json config;
+    try {
+      // Assets::bytes is the raw file; json() would apply the patches.
+      auto bytes = Root::singleton().assets()->bytes((*questTemplate)->path);
+      config = inputUtf8Json(bytes->begin(), bytes->end(), JsonParseType::Top);
+    } catch (std::exception const& e) {
+      Logger::warn("Could not read unpatched quest template '{}': {}", (*questTemplate)->path, outputException(e, false));
+    }
+    m_unpatchedConfigs[templateId] = config;
+  }
+  auto const& config = m_unpatchedConfigs.get(templateId);
+  if (!config.isType(Json::Type::Object))
+    return {};
+  return config.optString(field);
 }
 
 }

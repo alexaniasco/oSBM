@@ -20,6 +20,8 @@ public:
   QuestTemplate(Json const& config);
 
   Json config;
+  // Asset path of the .questtemplate file.
+  String path;
   String templateId;
   String title;
   String text;
@@ -73,8 +75,15 @@ public:
   // Return the template for the given template id
   QuestTemplatePtr questTemplate(String const& templateId) const;
 
+  // The template's own value for a text field ("title", "text",
+  // "completionText", "failureText") before asset patches -- i.e. before a
+  // translation mod changed it. Read on demand from the unpatched file.
+  Maybe<String> unpatchedText(String const& templateId, String const& field) const;
+
 private:
   StringMap<QuestTemplatePtr> m_templates;
+  mutable Mutex m_unpatchedMutex;
+  mutable StringMap<Json> m_unpatchedConfigs;
 };
 
 }

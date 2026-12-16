@@ -134,10 +134,25 @@ Quest::Quest(Json const& spec) {
     questTemplate->hideCrossServer
   };
 
-  m_title = diskStore.getString("title", questTemplate->title);
-  m_text = diskStore.getString("text", questTemplate->text);
-  m_completionText = diskStore.getString("completionText", questTemplate->completionText);
-  m_failureText = diskStore.getString("failureText", questTemplate->failureText);
+  // Saves keep the texts a quest had when it was accepted, so a quest
+  // accepted before a translation mod was installed stayed in the old
+  // language for good. A stored text that is just the template's own
+  // (unpatched) text takes the template's current, possibly translated, text
+  // instead; text a script generated (bounties, procedural quests) differs
+  // from the template and is kept.
+  auto storedText = [&](String const& field, String const& current) -> String {
+    auto stored = diskStore.optString(field);
+    if (!stored || *stored == current)
+      return current;
+    auto original = templateDatabase->unpatchedText(templateId(), field);
+    if (original && *original == *stored)
+      return current;
+    return *stored;
+  };
+  m_title = storedText("title", questTemplate->title);
+  m_text = storedText("text", questTemplate->text);
+  m_completionText = storedText("completionText", questTemplate->completionText);
+  m_failureText = storedText("failureText", questTemplate->failureText);
 
   m_portraits = jsonToMapV<StringMap<List<Drawable>>>(diskStore.get("portraits", JsonObject{}), [](Json const& portrait) {
       return portrait.toArray().transformed(construct<Drawable>());
