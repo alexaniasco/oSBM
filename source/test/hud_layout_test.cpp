@@ -62,3 +62,31 @@ TEST(HudLayoutTest, PixelAlignedScaleKeepsArtPixelsUniform) {
   // Never shrink by more than 15% to align: keep the exact scale instead.
   EXPECT_FLOAT_EQ(0.875f, pixelAlignedScale(0.875f, 2.0f));
 }
+
+TEST(HudLayoutTest, WindowFitScaleShrinksOnlyPanesThatDoNotFit) {
+  // 1920x1080 phone at the largest interface size (3x): 640x360 units.
+  Vec2F phone(640, 360);
+  // Character creation (346 tall) and small dialogs already fit.
+  EXPECT_EQ(1.0f, mobileWindowFitScale(phone, Vec2F(300, 346), 3.0f));
+  EXPECT_EQ(1.0f, mobileWindowFitScale(phone, Vec2F(200, 100), 3.0f));
+  // A full-screen pane is not shrunk.
+  EXPECT_EQ(1.0f, mobileWindowFitScale(phone, phone, 3.0f));
+  // A 400-unit tall modded pane shrinks just enough to fit.
+  float scale = mobileWindowFitScale(phone, Vec2F(300, 400), 3.0f);
+  EXPECT_LT(scale, 1.0f);
+  EXPECT_LE(400.0f * scale, 360.0f);
+  EXPECT_GE(400.0f * scale, 360.0f * 0.95f);
+  // Very large panes stop at the legibility floor.
+  EXPECT_EQ(MinMobileWindowScale, mobileWindowFitScale(phone, Vec2F(2000, 2000), 1.0f));
+  // Degenerate sizes are left alone.
+  EXPECT_EQ(1.0f, mobileWindowFitScale(phone, Vec2F(0, 0), 3.0f));
+}
+
+TEST(HudLayoutTest, WindowFitScalePrefersWholeScreenPixelsWhenCheap) {
+  // Fit 0.9 quantizes to 57/64. At 2x and 4x aligning to whole screen pixels
+  // (0.5, 0.75) would shrink the pane by more than 15%, so it is not done.
+  EXPECT_NEAR(0.890625f, mobileWindowFitScale(Vec2F(640, 360), Vec2F(300, 400), 2.0f), 0.0001f);
+  EXPECT_NEAR(0.890625f, mobileWindowFitScale(Vec2F(360, 360), Vec2F(400, 400), 4.0f), 0.0001f);
+  // At 10x the aligned scale (8 screen pixels per art pixel) is close enough.
+  EXPECT_NEAR(0.8f, mobileWindowFitScale(Vec2F(330, 330), Vec2F(400, 400), 10.0f), 0.0001f);
+}

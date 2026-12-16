@@ -36,6 +36,26 @@ inline float pixelAlignedScale(float scale, float interfaceScale) {
   return aligned >= scale * 0.85f ? aligned : scale;
 }
 
+// Render scale for a window pane (paneSize, in interface units) so it fits on
+// a screen of windowSize interface units. Stock panes are drawn for a fixed
+// pixel size; on a wide phone a readable interface size leaves the tallest
+// ones (character creation, cockpit, crafting) running off the screen.
+// Panes that fit keep scale 1, larger ones shrink just enough, pixel-aligned
+// when that costs little, and never below MinMobileWindowScale where text
+// stops being legible (such a pane is clamped to the top-left instead).
+constexpr float MinMobileWindowScale = 0.5f;
+
+inline float mobileWindowFitScale(Vec2F windowSize, Vec2F paneSize, float interfaceScale) {
+  if (paneSize[0] <= 0 || paneSize[1] <= 0 || windowSize[0] <= 0 || windowSize[1] <= 0)
+    return 1.0f;
+  float fit = std::min(windowSize[0] / paneSize[0], windowSize[1] / paneSize[1]);
+  if (fit >= 1.0f)
+    return 1.0f;
+  // Quantize so a pane that resizes by a pixel doesn't change scale every frame.
+  float scale = std::max(MinMobileWindowScale, std::floor(fit * 64.0f) / 64.0f);
+  return pixelAlignedScale(scale, interfaceScale);
+}
+
 struct MobileHotbarPlacement {
   float scale;
   Vec2I offset;

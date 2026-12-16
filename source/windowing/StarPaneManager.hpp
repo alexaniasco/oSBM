@@ -115,6 +115,9 @@ private:
   // Mouse events with positions mapped into a render-scaled pane's space.
   InputEvent paneEvent(PanePtr const& pane, InputEvent const& event) const;
   Vec2I calculateNewInterfacePosition(PanePtr const& pane, float interfaceScaleRatio) const;
+  // Mobile: gives a free-floating window the render scale that fits it on
+  // screen (mobileWindowFitScale) and keeps it inside the screen.
+  void fitPaneToWindow(PanePtr const& pane);
   bool dismiss(PanePtr const& pane);
   bool handleUiNavigation(UiNavigationDirection direction);
   void collectUiNavigationCandidates(Widget* widget, List<UiNavigationCandidate>& candidates, bool includeSelf, Maybe<RectI> selectableAncestorRect = {}, float scale = 1.0f) const;

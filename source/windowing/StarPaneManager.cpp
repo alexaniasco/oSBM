@@ -12,6 +12,7 @@
 #include "StarProgressWidget.hpp"
 #include "StarFuelWidget.hpp"
 #include "StarTooltipLayout.hpp"
+#include "StarHudLayout.hpp"
 
 #include <limits>
 #include <typeinfo>
@@ -101,21 +102,64 @@ void PaneManager::bringToTop(PanePtr const& pane) {
 }
 
 void PaneManager::bringPaneAdjacent(PanePtr const& anchor, PanePtr const& adjacent, int gap) {
-  Vec2I centerAdjacent = anchor->position() + (anchor->size() / 2) - (adjacent->size() / 2);
-  centerAdjacent = centerAdjacent.piecewiseClamp(Vec2I(), windowSize() - adjacent->size()); // keeps pane inside window
+#ifdef STAR_PLATFORM_MOBILE
+  fitPaneToWindow(anchor);
+  fitPaneToWindow(adjacent);
+#endif
+  // Placement is done in screen interface units, so panes drawn at different
+  // render scales (see fitPaneToWindow) still end up side by side.
+  float anchorScale = anchor->renderScale();
+  float adjacentScale = adjacent->renderScale();
+  Vec2I window = windowSize();
+  Vec2I anchorPos = Vec2I::round(Vec2F(anchor->position()) * anchorScale);
+  Vec2I anchorSize = Vec2I::round(Vec2F(anchor->size()) * anchorScale);
+  Vec2I adjacentSize = Vec2I::round(Vec2F(adjacent->size()) * adjacentScale);
 
-  if (anchor->position()[0] + anchor->size()[0] + gap + adjacent->size()[0] <= windowSize()[0])
-    adjacent->setPosition(Vec2I(anchor->position()[0] + anchor->size()[0] + gap, centerAdjacent[1])); // place to the right
-  else if (anchor->position()[0] - gap - adjacent->size()[0] >= 0)
-    adjacent->setPosition(Vec2I(anchor->position()[0] - gap - adjacent->size()[0], centerAdjacent[1])); // place to the left
-  else if (anchor->position()[1] + anchor->size()[1] + gap + adjacent->size()[1] <= windowSize()[1])
-    adjacent->setPosition(Vec2I(centerAdjacent[0], anchor->position()[1] + anchor->size()[1] + gap)); // place above
-  else if (anchor->position()[1] - gap - adjacent->size()[1] >= 0)
-    adjacent->setPosition(Vec2I(centerAdjacent[0], anchor->position()[1] - gap - adjacent->size()[1])); // place below
+  Vec2I centerAdjacent = anchorPos + (anchorSize / 2) - (adjacentSize / 2);
+  centerAdjacent = centerAdjacent.piecewiseClamp(Vec2I(), (window - adjacentSize).piecewiseMax(Vec2I())); // keeps pane inside window
+
+  Vec2I placed;
+  if (anchorPos[0] + anchorSize[0] + gap + adjacentSize[0] <= window[0])
+    placed = Vec2I(anchorPos[0] + anchorSize[0] + gap, centerAdjacent[1]); // place to the right
+  else if (anchorPos[0] - gap - adjacentSize[0] >= 0)
+    placed = Vec2I(anchorPos[0] - gap - adjacentSize[0], centerAdjacent[1]); // place to the left
+  else if (anchorPos[1] + anchorSize[1] + gap + adjacentSize[1] <= window[1])
+    placed = Vec2I(centerAdjacent[0], anchorPos[1] + anchorSize[1] + gap); // place above
+  else if (anchorPos[1] - gap - adjacentSize[1] >= 0)
+    placed = Vec2I(centerAdjacent[0], anchorPos[1] - gap - adjacentSize[1]); // place below
   else
-    adjacent->setPosition(centerAdjacent);
+    placed = centerAdjacent;
+  adjacent->setPosition(adjacentScale == 1.0f ? placed : Vec2I::round(Vec2F(placed) / adjacentScale));
 
   bringToTop(adjacent);
+}
+
+void PaneManager::fitPaneToWindow(PanePtr const& pane) {
+  // Called with no interface scale override active: windowSize() is the
+  // whole screen in interface units.
+  Vec2F window(windowSize());
+  float oldScale = pane->renderScale();
+  float newScale = mobileWindowFitScale(window, Vec2F(pane->size()), m_context->interfaceScale());
+  bool freeFloating = pane->anchor() == PaneAnchor::None;
+  if (newScale != oldScale) {
+    // Positions are in the pane's own (render-scaled) units; keep the pane's
+    // on-screen center where it was.
+    if (freeFloating) {
+      Vec2F halfSize = Vec2F(pane->size()) / 2;
+      Vec2F center = (Vec2F(pane->relativePosition()) + halfSize) * oldScale;
+      pane->setPosition(Vec2I::round(center / newScale - halfSize));
+    }
+    pane->setRenderScale(newScale);
+    m_paneRenderCache.remove(pane.get());
+  }
+  // Keep free-floating windows fully on screen (rotation, resolution changes,
+  // dragging, or adjacent placement on a narrow phone).
+  if (freeFloating) {
+    Vec2I maxPosition = (Vec2I::floor(window / newScale) - pane->size()).piecewiseMax(Vec2I());
+    Vec2I clamped = pane->relativePosition().piecewiseClamp(Vec2I(), maxPosition);
+    if (clamped != pane->relativePosition())
+      pane->setPosition(clamped);
+  }
 }
 
 function<void()> PaneManager::applyPaneScale(PanePtr const& pane) const {
@@ -261,7 +305,8 @@ bool PaneManager::sendInputEvent(InputEvent const& event) {
     for (auto const& layerPair : m_displayedPanes) {
       for (auto const& panePair : layerPair.second) {
         if (panePair.first->dragActive()) {
-          panePair.first->drag(*m_context->mousePosition(event));
+          // The drag origin was recorded in the pane's own units (paneEvent).
+          panePair.first->drag(panePosition(panePair.first, *m_context->mousePosition(event)));
           return true;
         }
       }
@@ -406,6 +451,12 @@ void PaneManager::render() {
             m_paneRenderCache[m_activeTooltip.get()] = PaneRenderRecording{renderer->endPrimitiveRecording(), m_paneRenderFrame};
           continue;
         }
+#ifdef STAR_PLATFORM_MOBILE
+        // Shrink windows that would not fit on a phone screen. Skipped on
+        // forced-replay frames, which must not touch live pane state.
+        if (!m_forceReplay && (layerPair.first == PaneLayer::Window || layerPair.first == PaneLayer::ModalWindow))
+          fitPaneToWindow(panePair.first);
+#endif
         float baseInterfaceScale = m_context->interfaceScale();
         auto restorePaneScale = applyPaneScale(panePair.first);
         auto restoreGuard = finally([&] {
