@@ -166,6 +166,7 @@ option(STAR_LUA_APICHECK "Use lua api checks" OFF)
 option(STAR_USE_JEMALLOC "Use jemalloc allocators" OFF)
 option(STAR_USE_MIMALLOC "Use mimalloc allocators" OFF)
 option(STAR_USE_RPMALLOC "Use rpmalloc allocators" OFF)
+option(STAR_ANDROID_THIN_LTO "Use ThinLTO for Android release builds" ON)
 # Diagnostic only: samples live allocations by caller so a leak can be
 # attributed. Adds a hash probe to every free, so never ship it.
 option(STAR_ALLOC_PROFILE "Sampled live-allocation profiler (leak hunting)" OFF)
@@ -466,6 +467,19 @@ elseif(STAR_COMPILER_CLANG)
 
   set(CMAKE_C_FLAGS_RELEASE "-DNDEBUG -O3 -ffast-math")
   set(CMAKE_CXX_FLAGS_RELEASE "-DNDEBUG -O3 -ffast-math")
+
+  # ThinLTO for Android release builds: cross-module inlining across the
+  # engine's static libraries (core/base/game/rendering/...) that all end up
+  # in libmain.so. Typically 5-15% less CPU per frame for the same work, i.e.
+  # less heat. ThinLTO keeps link memory/time reasonable for CI (full LTO of
+  # this tree is much heavier). Vendored/vcpkg static libraries stay non-LTO.
+  if(STAR_SYSTEM_ANDROID AND STAR_ANDROID_THIN_LTO)
+    foreach(lto_config RELEASE RELWITHDEBINFO)
+      set(CMAKE_C_FLAGS_${lto_config} "${CMAKE_C_FLAGS_${lto_config}} -flto=thin")
+      set(CMAKE_CXX_FLAGS_${lto_config} "${CMAKE_CXX_FLAGS_${lto_config}} -flto=thin")
+      set(CMAKE_SHARED_LINKER_FLAGS_${lto_config} "${CMAKE_SHARED_LINKER_FLAGS_${lto_config}} -flto=thin -Wl,--thinlto-jobs=all")
+    endforeach()
+  endif()
 
   set(CMAKE_SKIP_BUILD_RPATH TRUE)
 
