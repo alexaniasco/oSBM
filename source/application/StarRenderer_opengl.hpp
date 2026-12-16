@@ -323,6 +323,8 @@ private:
     // resolution and upscale on blit). Used to relieve fill-rate-bound scenes; sizeDiv
     // is integer-only so this gives finer control. Applied on top of sizeDiv.
     float sizeMul = 1.0f;
+    // Upscale with nearest filtering on blit (pixel-art world buffer).
+    bool nearestUpscale = false;
     // Don't clear this framebuffer at startFrame: its contents are reused
     // across frames (e.g. the world background buffer, re-blitted on frames
     // that skip re-rendering it). Content must be fully overdrawn whenever it

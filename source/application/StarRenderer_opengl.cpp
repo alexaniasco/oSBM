@@ -947,6 +947,7 @@ void OpenGlRenderer::setFrameBufferScale(String const& id, float sizeMul) {
     return;
   flushImmediatePrimitives();
   (*ptr)->sizeMul = sizeMul;
+  (*ptr)->nearestUpscale = sizeMul < 1.0f;
   // Unit 0 holds per-draw textures that renderBuffer rebinds every call;
   // effect textures on the higher units must not be disturbed.
   glActiveTexture(GL_TEXTURE0);
@@ -2392,7 +2393,7 @@ void OpenGlRenderer::blitGlFrameBuffer(RefPtr<GlFrameBuffer> const& frameBuffer,
   glBlitFramebuffer(
     0, 0, src[0], src[1],
     offset[0], offset[1], offset[0] + destination[0], offset[1] + destination[1],
-    GL_COLOR_BUFFER_BIT, scaled && !isIntegerUpscale(src, destination) ? GL_LINEAR : GL_NEAREST
+    GL_COLOR_BUFFER_BIT, scaled && !frameBuffer->nearestUpscale && !isIntegerUpscale(src, destination) ? GL_LINEAR : GL_NEAREST
   );
 }
 

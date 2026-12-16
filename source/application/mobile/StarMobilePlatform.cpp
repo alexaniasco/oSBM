@@ -5694,8 +5694,8 @@ private:
     // (RenderZoomMultiplier), so the view and UI proportions are unchanged.
     if (m_thermalRenderScale < 0.999f && canvas[0] > 0 && canvas[1] > 0) {
       canvas = {
-        std::max(320u, (unsigned)std::round((float)canvas[0] * m_thermalRenderScale)),
-        std::max(240u, (unsigned)std::round((float)canvas[1] * m_thermalRenderScale))
+        std::max(320u, evenRound((float)canvas[0] * m_thermalRenderScale)),
+        std::max(240u, evenRound((float)canvas[1] * m_thermalRenderScale))
       };
     }
 #endif
@@ -5718,9 +5718,15 @@ private:
     float scale = std::min((float)request[0] / (float)physicalCanvas[0], (float)request[1] / (float)physicalCanvas[1]);
     scale = std::clamp(scale, 0.1f, 1.0f);
     return {
-      std::max(320u, (unsigned)std::round((float)physicalCanvas[0] * scale)),
-      std::max(240u, (unsigned)std::round((float)physicalCanvas[1] * scale))
+      std::max(320u, evenRound((float)physicalCanvas[0] * scale)),
+      std::max(240u, evenRound((float)physicalCanvas[1] * scale))
     };
+  }
+
+  // Scaled canvases are kept even-sized so the half-resolution world buffer
+  // (ClientApplication) maps exactly two canvas pixels to one buffer pixel.
+  static unsigned evenRound(float v) {
+    return 2u * (unsigned)std::round(v / 2.0f);
   }
 
   void setRequestedRenderResolution(Vec2U resolution) {

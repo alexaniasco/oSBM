@@ -770,6 +770,10 @@ void ClientApplication::render() {
       // the pixel art while shading a quarter of the fragments -- the world
       // layers (overdrawn tiles, liquids, lightmap sampling) are most of the
       // phone GPU's frame. The UI still renders at full resolution on top.
+      // When the canvas itself is stretched onto the panel (the resolution
+      // setting), the world was already rasterized at that stretch with
+      // nearest texels; the buffer is upscaled with nearest filtering too, so
+      // the look is the same.
       {
         Vec2U canvas = renderer->screenSize();
         float pixelRatio = m_worldPainter->camera().pixelRatio();
@@ -777,7 +781,6 @@ void ClientApplication::render() {
         bool halfRes = WorldHalfResAllowed
             && m_postProcessLayers.empty()
             && canvas[0] % 2 == 0 && canvas[1] % 2 == 0
-            && renderer->screenViewportSize() == canvas
             && halfRatio >= 0.999f && fabs(halfRatio - round(halfRatio)) < 0.001f;
         renderer->setFrameBufferScale("main", halfRes ? 0.5f : 1.0f);
         renderer->setFrameBufferBypass("main", m_postProcessLayers.empty() && !halfRes);
