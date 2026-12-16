@@ -456,6 +456,12 @@ private:
   // Primitive record/replay state (see Renderer::beginPrimitiveRecording).
   bool m_recording = false;
   List<RecordedSegment> m_recordingSegments;
+  // Index in m_immediatePrimitives where the current recording segment's
+  // not-yet-captured primitives begin. Recording never flushes: primitives
+  // are copied into segments while drawing batches exactly as it would
+  // without recording.
+  size_t m_recordingCaptureStart = 0;
+  void captureRecordedPrimitives();
   shared_ptr<GlRenderBuffer> m_immediateRenderBuffer;
 };
 

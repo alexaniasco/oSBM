@@ -746,9 +746,7 @@ void ClientApplication::render() {
     // finishFrame; drop them here, before this frame's paint.
     flushGpuAfterWorldLeave();
     if (worldClient) {
-#if !STAR_SYSTEM_ANDROID && !STAR_SYSTEM_IOS
       auto totalStart = Time::monotonicMicroseconds();
-#endif
       renderer->switchEffectConfig("world");
 
       // Sub-tick render interpolation: frames rendered between sim ticks
@@ -792,9 +790,7 @@ void ClientApplication::render() {
           m_worldPainter->setCameraPosition(geometry, m_cameraCurPosition + cameraDelta * (renderAlpha - 1.0f));
       }
 
-#if !STAR_SYSTEM_ANDROID && !STAR_SYSTEM_IOS
       auto clientStart = totalStart;
-#endif
       worldClient->render(m_renderData, TilePainter::BorderTileSize);
 #ifdef STAR_SYSTEM_SWITCH
       lap(s_snapUs);
@@ -808,23 +804,21 @@ void ClientApplication::render() {
 #endif
 #if !STAR_SYSTEM_ANDROID && !STAR_SYSTEM_IOS
       LogMap::set("client_render_world_client", strf(u8"{:05d}\u00b5s", Time::monotonicMicroseconds() - clientStart));
+#endif
 #if defined(STAR_PLATFORM_MOBILE) && !defined(STAR_SYSTEM_SWITCH)
       s_phaseSnapUs += Time::monotonicMicroseconds() - clientStart;
 #endif
-#endif
 
-#if !STAR_SYSTEM_ANDROID && !STAR_SYSTEM_IOS
       auto paintStart = Time::monotonicMicroseconds();
-#endif
       m_worldPainter->render(m_renderData, [&]() -> bool {
         return worldClient->waitForLighting(&m_renderData);
       });
 #if !STAR_SYSTEM_ANDROID && !STAR_SYSTEM_IOS
       LogMap::set("client_render_world_painter", strf(u8"{:05d}\u00b5s", Time::monotonicMicroseconds() - paintStart));
       LogMap::set("client_render_world_total", strf(u8"{:05d}\u00b5s", Time::monotonicMicroseconds() - totalStart));
+#endif
 #if defined(STAR_PLATFORM_MOBILE) && !defined(STAR_SYSTEM_SWITCH)
       s_phasePaintUs += Time::monotonicMicroseconds() - paintStart;
-#endif
 #endif
 
 #ifdef STAR_SYSTEM_FAMILY_MOBILE
@@ -880,9 +874,7 @@ void ClientApplication::render() {
     joinSimTick();
 #endif
     renderer->switchEffectConfig("interface");
-#if !STAR_SYSTEM_ANDROID && !STAR_SYSTEM_IOS
     auto start = Time::monotonicMicroseconds();
-#endif
     m_mainInterface->renderInWorldElements();
 #ifdef STAR_SYSTEM_SWITCH
     // HUD framebuffer path: sync frames render the interface fresh into the
@@ -979,9 +971,9 @@ void ClientApplication::render() {
 #endif
 #if !STAR_SYSTEM_ANDROID && !STAR_SYSTEM_IOS
     LogMap::set("client_render_interface", strf(u8"{:05d}\u00b5s", Time::monotonicMicroseconds() - start));
+#endif
 #if defined(STAR_PLATFORM_MOBILE) && !defined(STAR_SYSTEM_SWITCH)
     s_phaseIfaceRenderUs += Time::monotonicMicroseconds() - start;
-#endif
 #endif
   }
 

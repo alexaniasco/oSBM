@@ -1021,20 +1021,16 @@ void OpenGlRenderer::switchToDefaultFrameBuffer() {
 }
 
 void OpenGlRenderer::setScissorRect(Maybe<RectI> const& scissorRect) {
-  if (m_recording) {
-    // Recording keeps exact per-scissor segments (Switch HUD replay).
-    if (scissorRect == m_logicalScissorRect && scissorRect == m_scissorRect)
-      return;
-    flushImmediatePrimitives();
-    m_recordingSegments.append(RecordedSegment{scissorRect, {}});
-    m_logicalScissorRect = scissorRect;
-    m_scissorGroups.clear();
-    applyGlScissor(scissorRect);
-    return;
-  }
-
   if (scissorRect == m_logicalScissorRect)
     return;
+  if (m_recording) {
+    // Recording keeps exact per-scissor segments for replay, but without
+    // flushing: a widget tree changes the scissor per widget, and a flush
+    // (vertex build, upload, draw calls) each time made recorded frames
+    // several times more expensive than plain ones.
+    captureRecordedPrimitives();
+    m_recordingSegments.append(RecordedSegment{scissorRect, {}});
+  }
   m_logicalScissorRect = scissorRect;
   // Start a new group for primitives submitted from here on; an empty
   // trailing group just takes the new scissor.
@@ -1836,6 +1832,13 @@ void OpenGlRenderer::GlRenderBuffer::set(List<RenderPrimitive>& primitives) {
       }
       glBindBuffer(GL_ARRAY_BUFFER, vb.vertexBuffer);
       if (vb.byteCapacity >= needed) {
+#ifdef STAR_SYSTEM_FAMILY_MOBILE
+        // Orphan before rewriting: the GPU may still be reading this buffer
+        // from an earlier draw (the immediate buffer is rewritten on every
+        // flush). Mali otherwise copies the old contents on write and other
+        // drivers stall; a fresh same-size allocation does neither.
+        glBufferData(GL_ARRAY_BUFFER, vb.byteCapacity, nullptr, GL_STREAM_DRAW);
+#endif
         glBufferSubData(GL_ARRAY_BUFFER, 0, needed, accumulationBuffer.ptr());
 #if defined(STAR_SYSTEM_SWITCH) || defined(STAR_SYSTEM_ANDROID)
         g_glBufferReuses.fetch_add(1, std::memory_order_relaxed);
@@ -2037,11 +2040,13 @@ void OpenGlRenderer::flushImmediatePrimitives(Mat3F const& transformation) {
 
   // Recording pass copies everything into the current segment while STILL
   // drawing normally below -- the recorded frame renders identically.
-  if (m_recording && !m_recordingSegments.empty())
-    m_recordingSegments.last().primitives.appendAll(m_immediatePrimitives);
+  if (m_recording) {
+    captureRecordedPrimitives();
+    m_recordingCaptureStart = 0;
+  }
 
   size_t total = m_immediatePrimitives.size();
-  bool grouped = !m_recording && !m_scissorGroups.empty()
+  bool grouped = !m_scissorGroups.empty()
       && (m_scissorGroups.size() > 1 || m_scissorGroups[0].start > 0);
   if (!grouped) {
     // Everything pending was submitted under the current scissor.
@@ -2109,20 +2114,34 @@ void OpenGlRenderer::flushImmediatePrimitives(Mat3F const& transformation) {
   applyGlScissor(m_logicalScissorRect);
 }
 
+void OpenGlRenderer::captureRecordedPrimitives() {
+  if (m_recordingSegments.empty() || m_recordingCaptureStart >= m_immediatePrimitives.size()) {
+    m_recordingCaptureStart = m_immediatePrimitives.size();
+    return;
+  }
+  auto& segment = m_recordingSegments.last().primitives;
+  segment.reserve(segment.size() + (m_immediatePrimitives.size() - m_recordingCaptureStart));
+  for (size_t i = m_recordingCaptureStart; i < m_immediatePrimitives.size(); ++i)
+    segment.append(m_immediatePrimitives[i]);
+  m_recordingCaptureStart = m_immediatePrimitives.size();
+}
+
 bool OpenGlRenderer::beginPrimitiveRecording() {
   if (m_recording)
     return false;
-  flushImmediatePrimitives();
+  // No flush: what is pending stays pending (and is not captured).
   m_recording = true;
   m_recordingSegments.clear();
-  m_recordingSegments.append(RecordedSegment{m_scissorRect, {}});
+  m_recordingSegments.append(RecordedSegment{m_logicalScissorRect, {}});
+  m_recordingCaptureStart = m_immediatePrimitives.size();
   return true;
 }
 
 List<Renderer::RecordedSegment> OpenGlRenderer::endPrimitiveRecording() {
   if (!m_recording)
     return {};
-  flushImmediatePrimitives();
+  // Capture the tail without flushing; it is drawn with whatever follows.
+  captureRecordedPrimitives();
   m_recording = false;
   // Scissor changes with no primitives under them (widget-tree walks set the
   // scissor for every widget, drawn or not) would replay as pointless

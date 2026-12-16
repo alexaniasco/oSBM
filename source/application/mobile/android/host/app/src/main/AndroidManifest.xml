@@ -16,6 +16,9 @@
       android:resizeableActivity="false"
       android:theme="@style/AppTheme"
       android:supportsRtl="true">
+    <!-- Lets simpleperf/Android Studio profile release builds over adb
+         (no debugger, no data access); used for on-device perf work. -->
+    <profileable android:shell="true" />
     <activity
         android:name="io.github.openstarbound.mobile.MainActivity"
         android:exported="true"

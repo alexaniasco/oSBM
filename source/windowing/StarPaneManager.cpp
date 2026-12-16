@@ -450,8 +450,15 @@ void PaneManager::render() {
     m_frameGapAvgUs += ((float)gapUs - m_frameGapAvgUs) / 16.0f;
   if (!topPane({PaneLayer::Window, PaneLayer::ModalWindow}))
     m_windowReplay = false;
+#ifdef STAR_PLATFORM_MOBILE
+  // Phones engage it as soon as a window opens instead of waiting for the
+  // rate to fall (which showed as a dip, and with several windows a slide).
+  else
+    m_windowReplay = true;
+#else
   else if (m_frameGapAvgUs > 18000.0f)
     m_windowReplay = true;
+#endif
   if (m_windowReplay && !underLoad) {
     underLoad = true;
     replayInterval = 2;
@@ -472,9 +479,14 @@ void PaneManager::render() {
   static StringMap<int64_t> s_pmFreshUs;
   bool const perfRender = perfInstrumentation();
 #endif
+  // In window replay, panes alternate frames by their ordinal: with several
+  // windows open, half of them render fresh on each frame instead of all of
+  // them on the same frame (which made every other frame miss the vsync).
+  size_t paneOrdinal = 0;
   for (auto const& layerPair : reverseIterate(m_displayedPanes)) {
     for (auto const& panePair : reverseIterate(layerPair.second)) {
       if (panePair.first->active()) {
+        ++paneOrdinal;
         if (panePair.first == m_activeTooltip && !m_forceReplay) {
           auto layout = tooltipLayout(m_context->windowSize(), m_context->interfaceScale(),
               m_activeTooltip->size(), m_tooltipLastMousePos, m_tooltipMouseOffset);
@@ -514,7 +526,9 @@ void PaneManager::render() {
         if (underLoad || m_forceReplay) {
           Pane* paneKey = panePair.first.get();
           if (auto cached = m_paneRenderCache.ptr(paneKey)) {
-            if (m_forceReplay || m_paneRenderFrame - cached->frame < replayInterval) {
+            bool freshTurn = m_windowReplay && replayInterval == 2
+                && (uint64_t)(m_paneRenderFrame + paneOrdinal) % 2 == 0;
+            if (m_forceReplay || (m_paneRenderFrame - cached->frame < replayInterval && !freshTurn)) {
               renderer->playPrimitiveRecording(cached->segments);
               replayed = true;
             }
