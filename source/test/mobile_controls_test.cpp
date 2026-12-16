@@ -250,6 +250,7 @@ TEST(MobileControls, RevampedAndLegacyLayoutsKeepIndependentCustomizations) {
   revamped.front().position = {0.6f, 0.7f};
   Json config = JsonObject{{"touch", JsonObject{
     {"layout", "revamped"}, {"elements", jsonFromTouchElements(legacy)},
+    {"revampedLayoutVersion", RevampedTouchLayoutVersion},
     {"revampedElements", jsonFromTouchElements(revamped)}}}};
   auto modern = touchElementsFromConfig(config);
   EXPECT_EQ(revamped.front().position, modern.front().position);
@@ -260,6 +261,35 @@ TEST(MobileControls, RevampedAndLegacyLayoutsKeepIndependentCustomizations) {
   // An existing install selects the new default without overwriting old data.
   config = JsonObject{{"touch", JsonObject{{"elements", jsonFromTouchElements(legacy)}}}};
   EXPECT_EQ(defaultTouchElements().front().position, touchElementsFromConfig(config).front().position);
+}
+
+TEST(MobileControls, OlderRevampedLayoutIsReplacedByNewDefaults) {
+  auto saved = defaultTouchElements();
+  for (auto& element : saved) {
+    element.enabled = true;
+    element.position = {0.5f, 0.5f};
+  }
+  Json config = JsonObject{{"touch", JsonObject{
+    {"layout", "revamped"}, {"revampedElements", jsonFromTouchElements(saved)}}}};
+  auto elements = touchElementsFromConfig(config);
+  auto defaults = defaultTouchElements();
+  ASSERT_EQ(defaults.size(), elements.size());
+  for (size_t i = 0; i < defaults.size(); ++i) {
+    EXPECT_EQ(defaults[i].position, elements[i].position) << defaults[i].id.utf8Ptr();
+    EXPECT_EQ(defaults[i].enabled, elements[i].enabled) << defaults[i].id.utf8Ptr();
+  }
+}
+
+TEST(MobileControls, DefaultRevampedLayoutHasNoDuplicateEnabledActions) {
+  // Each enabled button maps to a distinct action, so no control is shown twice.
+  List<String> seen;
+  for (auto const& element : defaultTouchElements()) {
+    if (!element.enabled || element.kind != MobileTouchElementKind::Button)
+      continue;
+    String key = jsonFromTouchAction(element.action).repr();
+    EXPECT_FALSE(seen.contains(key)) << element.id.utf8Ptr();
+    seen.append(key);
+  }
 }
 
 namespace {

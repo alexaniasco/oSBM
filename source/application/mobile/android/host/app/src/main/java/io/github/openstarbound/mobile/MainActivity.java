@@ -23,10 +23,12 @@ import android.util.Log;
 import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
+import android.view.Display;
 import android.view.DisplayCutout;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.Surface;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets;
@@ -430,6 +432,48 @@ public final class MainActivity extends SDLActivity {
             cutout.getSafeInsetRight());
     }
 
+    // High refresh rate panels (90/120/144 Hz): Android and vendor skins such
+    // as ColorOS keep apps at 60 Hz unless the window asks for a faster mode.
+    // The game loop interpolates rendering between simulation ticks and swaps
+    // at the panel rate, so a faster mode directly raises the frame rate.
+    // Only modes at the current resolution are considered so the surface is
+    // never resized.
+    private Display.Mode fastestDisplayMode() {
+        try {
+            Display display = getWindowManager().getDefaultDisplay();
+            if (display == null) {
+                return null;
+            }
+            Display.Mode current = display.getMode();
+            Display.Mode best = current;
+            for (Display.Mode mode : display.getSupportedModes()) {
+                if (mode.getPhysicalWidth() == current.getPhysicalWidth()
+                        && mode.getPhysicalHeight() == current.getPhysicalHeight()
+                        && mode.getRefreshRate() > best.getRefreshRate() + 0.5f) {
+                    best = mode;
+                }
+            }
+            return best;
+        } catch (Throwable t) {
+            Log.w(TAG, "Could not query display modes", t);
+            return null;
+        }
+    }
+
+    private void requestSurfaceFrameRate(Display.Mode mode) {
+        if (Build.VERSION.SDK_INT < 30 || mode == null || mSurface == null) {
+            return;
+        }
+        try {
+            Surface surface = mSurface.getHolder().getSurface();
+            if (surface != null && surface.isValid()) {
+                surface.setFrameRate(mode.getRefreshRate(), Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "Could not request surface frame rate", t);
+        }
+    }
+
     private void applyStableDisplayConfig() {
         try {
             Window window = getWindow();
@@ -441,7 +485,13 @@ public final class MainActivity extends SDLActivity {
             if (Build.VERSION.SDK_INT >= 28) {
                 attrs.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
             }
+            Display.Mode fastestMode = fastestDisplayMode();
+            if (fastestMode != null) {
+                attrs.preferredDisplayModeId = fastestMode.getModeId();
+                attrs.preferredRefreshRate = fastestMode.getRefreshRate();
+            }
             window.setAttributes(attrs);
+            requestSurfaceFrameRate(fastestMode);
             if (Build.VERSION.SDK_INT >= 21) {
                 window.setStatusBarColor(Color.TRANSPARENT);
                 window.setNavigationBarColor(Color.TRANSPARENT);

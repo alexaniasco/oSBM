@@ -1205,12 +1205,16 @@ private:
       m_launcherLangDirectory = File::relativeTo(m_storageRoot, strf("bundled_assets/{}", LauncherLangDirectory));
 
     auto defaultPath = File::relativeTo(m_launcherLangDirectory, strf("{}.lang", DefaultLauncherLocale));
-    auto localePath = File::relativeTo(m_launcherLangDirectory, strf("{}.lang", m_launcherLocale));
-
     m_launcherTranslations = loadLauncherLangFile(defaultPath);
     if (m_launcherLocale != DefaultLauncherLocale) {
-      for (auto const& pair : loadLauncherLangFile(localePath).pairs())
-        m_launcherTranslations[pair.first] = pair.second;
+      for (auto const& candidate : launcherLocaleFallbacks(m_launcherLocale)) {
+        auto localePath = File::relativeTo(m_launcherLangDirectory, strf("{}.lang", candidate));
+        if (!File::isFile(localePath))
+          continue;
+        for (auto const& pair : loadLauncherLangFile(localePath).pairs())
+          m_launcherTranslations[pair.first] = pair.second;
+        break;
+      }
     }
   }
 
@@ -1368,7 +1372,11 @@ private:
     if (int cap = maxAssetCacheMB())
       m_perfAssetCacheMB = std::min(m_perfAssetCacheMB, cap);
     m_perfSmallTextureAtlas = config.queryBool("performance.smallTextureAtlas", false);
-    m_fullscreenRender = config.queryBool("display.fullscreenRender", false);
+    // Fill the whole panel by default, including the camera cutout's band.
+    // Stored under a new key: builds before this default always wrote
+    // fullscreenRender=false on launch, so reading that key would keep every
+    // existing install letterboxed.
+    m_fullscreenRender = config.queryBool("display.fillScreen", true);
 #ifdef STAR_SYSTEM_SWITCH
     // The Switch panel is fixed 60Hz: rendering past it can't be displayed
     // and only beats against the panel (a ~5Hz judder at the 62-69fps this
@@ -1379,7 +1387,7 @@ private:
       m_perfFpsCap = 60;
 #endif
 
-    String savedLocale = config.queryString("launcherUi.locale", SystemLocaleMarker);
+    String savedLocale = config.queryString("launcherUi.locale", DefaultLauncherLocaleChoice);
     state.locale = savedLocale.empty() || savedLocale == SystemLocaleMarker ? String(SystemLocaleMarker) : normalizeLauncherLocale(savedLocale);
     state.systemLocale = loadPreferredLauncherLocale();
     reloadLauncherLocalization(state.locale);
@@ -1477,7 +1485,8 @@ private:
     state.legacyTouchElements = touchElementsFromConfig(JsonObject{{"touch", JsonObject{
       {"layout", "legacy"}, {"elements", config.query("touch.elements", JsonArray{})}}}});
     state.revampedTouchElements = touchElementsFromConfig(JsonObject{{"touch", JsonObject{
-      {"layout", "revamped"}, {"revampedElements", config.query("touch.revampedElements", JsonArray{})}}}});
+      {"layout", "revamped"}, {"revampedLayoutVersion", config.query("touch.revampedLayoutVersion", 1)},
+      {"revampedElements", config.query("touch.revampedElements", JsonArray{})}}}});
     state.touchElements = state.touchConfig.revamped ? state.revampedTouchElements : state.legacyTouchElements;
     state.gamepadConfig = gamepadConfigFromConfig(config);
     // touchConfig is the single source of truth for this setting -- see
@@ -2934,7 +2943,8 @@ private:
     std::vector<pair<String, String>> localeChoices{
       {launcherText("uiSettings.language.system", "System default"), SystemLocaleMarker},
       {launcherText("uiSettings.language.english", "English"), String("en_US")},
-      {launcherText("uiSettings.language.simplifiedChinese", "简体中文"), String("zh_CN")}
+      {launcherText("uiSettings.language.simplifiedChinese", "简体中文"), String("zh_CN")},
+      {launcherText("uiSettings.language.spanish", "Español"), String("es")}
     };
     int localeIndex = 0;
     for (int i = 0; i < (int)localeChoices.size(); ++i) {
@@ -4147,7 +4157,8 @@ private:
         {"gyroInvertX", state.touchConfig.gyroInvertX},
         {"gyroInvertY", state.touchConfig.gyroInvertY},
         {"elements", jsonFromTouchElements(state.touchConfig.revamped ? state.legacyTouchElements : state.touchElements)},
-        {"revampedElements", jsonFromTouchElements(state.touchConfig.revamped ? state.touchElements : state.revampedTouchElements)}
+        {"revampedElements", jsonFromTouchElements(state.touchConfig.revamped ? state.touchElements : state.revampedTouchElements)},
+        {"revampedLayoutVersion", RevampedTouchLayoutVersion}
       }},
       {"performance", JsonObject{
         {"simRate", m_perfSimRate},
@@ -4156,7 +4167,7 @@ private:
         {"smallTextureAtlas", m_perfSmallTextureAtlas}
       }},
       {"display", JsonObject{
-        {"fullscreenRender", m_fullscreenRender}
+        {"fillScreen", m_fullscreenRender}
       }},
       {"gamepad", JsonObject{
         {"enabled", state.gamepadConfig.enabled},

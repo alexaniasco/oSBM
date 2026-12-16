@@ -55,6 +55,7 @@ namespace Star {
 
 char const* const LauncherLangDirectory = "lang";
 char const* const DefaultLauncherLocale = "en_US";
+char const* const DefaultLauncherLocaleChoice = "es";
 char const* const SystemLocaleMarker = "__system__";
 char const* const PreferredLauncherFontPath = "hobo.ttf";
 char const* const BundledLauncherFontPath = "opensb/hobo.ttf";
@@ -198,6 +199,17 @@ String resolveLauncherLocaleChoice(String const& localeChoice) {
   if (choice.empty() || choice == SystemLocaleMarker)
     return loadPreferredLauncherLocale();
   return normalizeLauncherLocale(choice);
+}
+
+StringList launcherLocaleFallbacks(String const& locale) {
+  StringList result;
+  if (locale.empty())
+    return result;
+  result.append(locale);
+  auto parts = locale.split('_');
+  if (parts.size() >= 2 && !parts.at(0).empty())
+    result.append(parts.at(0));
+  return result;
 }
 
 std::vector<String> launcherCjkFontCandidates() {

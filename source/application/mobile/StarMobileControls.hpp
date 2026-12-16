@@ -188,6 +188,9 @@ String pressModeName(MobileTouchPressMode mode);
 MobileTouchPressMode pressModeFromName(String const& name, MobileTouchPressMode def = MobileTouchPressMode::Hold);
 String perfCounterModeName(PerformanceCounterMode mode);
 PerformanceCounterMode perfCounterModeFromName(String const& name, PerformanceCounterMode def = PerformanceCounterMode::Fps);
+// Bumped when the revamped default arrangement changes; saved revamped
+// layouts from an older version are replaced by the new defaults.
+constexpr unsigned RevampedTouchLayoutVersion = 2;
 std::vector<MobileTouchElement> defaultTouchElements(bool revamped = true);
 String touchElementSprite(MobileTouchElement const& element, bool held = false, unsigned aimMode = 0, unsigned hotbarGroup = 0);
 std::vector<MobileGamepadBinding> defaultGamepadBindings();

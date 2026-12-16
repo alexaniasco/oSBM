@@ -227,15 +227,28 @@ std::vector<MobileTouchElement> defaultTouchElements(bool revamped) {
       elements.push_back(std::move(element));
     };
     auto single = MobileTouchPressMode::SinglePress;
-    button("hotbarPrevious", "Previous slot", {0.09f, 0.49f}, wheelAction(true), "cyclehotbar_left", single);
-    button("hotbarNext", "Next slot", {0.16f, 0.47f}, wheelAction(false), "cyclehotbar_right", single);
-    button("leftHand", "Left hand", {0.24f, 0.53f}, mouseAction(MouseButton::Left), "leftmouse");
-    button("rightHand", "Right hand", {0.28f, 0.65f}, mouseAction(MouseButton::Right), "rightmouse");
-    button("shift", "Walk / precise mining", {0.28f, 0.77f}, keyAction(Key::LShift), "shifttoggle", MobileTouchPressMode::Toggle);
-    button("freelook", "Look around", {0.28f, 0.89f}, keyAction(Key::LCtrl), "freelook");
+    // Layout v2 (RevampedTouchLayoutVersion): the right thumb owns combat
+    // (aim stick, hands, jump, tech, interact, hotbar slots); the left thumb
+    // owns movement plus a compact row of secondary toggles. The left-side
+    // copies of the hand and hotbar buttons are kept but disabled: they are
+    // still available in the controls editor for players who want them.
+    auto secondary = [&](String id, String label, Vec2F position, MobileTouchAction action, String sprite, MobileTouchPressMode mode) {
+      button(std::move(id), std::move(label), position, std::move(action), std::move(sprite), mode);
+      elements.back().size = 0.68f;
+    };
+    auto spare = [&](String id, String label, Vec2F position, MobileTouchAction action, String sprite, MobileTouchPressMode mode = MobileTouchPressMode::Hold) {
+      button(std::move(id), std::move(label), position, std::move(action), std::move(sprite), mode);
+      elements.back().enabled = false;
+    };
+    spare("hotbarPrevious", "Previous slot", {0.09f, 0.49f}, wheelAction(true), "cyclehotbar_left", single);
+    spare("hotbarNext", "Next slot", {0.16f, 0.47f}, wheelAction(false), "cyclehotbar_right", single);
+    spare("leftHand", "Left hand", {0.24f, 0.53f}, mouseAction(MouseButton::Left), "leftmouse");
+    spare("rightHand", "Right hand", {0.28f, 0.65f}, mouseAction(MouseButton::Right), "rightmouse");
+    secondary("shift", "Walk / precise mining", {0.075f, 0.52f}, keyAction(Key::LShift), "shifttoggle", MobileTouchPressMode::Toggle);
+    secondary("freelook", "Look around", {0.135f, 0.48f}, keyAction(Key::LCtrl), "freelook", MobileTouchPressMode::Hold);
     MobileTouchAction aimMode; aimMode.kind = MobileTouchActionKind::TouchAimModeCycle;
-    button("aimMode", "Aim mode", {0.34f, 0.90f}, aimMode, "cyclestick_left", single);
-    button("hotbarGroup", "Swap hotbars", {0.40f, 0.90f}, keyAction(Key::X), "cyclehotbar_1", single);
+    secondary("aimMode", "Aim mode", {0.195f, 0.46f}, aimMode, "cyclestick_left", single);
+    secondary("hotbarGroup", "Swap hotbars", {0.255f, 0.48f}, keyAction(Key::X), "cyclehotbar_1", single);
     MobileTouchAction visibility; visibility.kind = MobileTouchActionKind::OverlayVisibilityCycle;
     button("hideUI", "Show / hide controls", {0.035f, 0.73f}, visibility, "hideUI", single);
     button("pause", "Pause", {0.035f, 0.84f}, keyAction(Key::Escape), "pause", single);
@@ -255,7 +268,7 @@ std::vector<MobileTouchElement> defaultTouchElements(bool revamped) {
       stick.id = aim ? "aimJoystick" : "joystick";
       stick.label = aim ? "Aim" : "Move";
       stick.kind = aim ? MobileTouchElementKind::AimJoystick : MobileTouchElementKind::Joystick;
-      stick.position = {aim ? 0.87f : 0.17f, 0.76f};
+      stick.position = {aim ? 0.87f : 0.16f, 0.76f};
       stick.size = 1.7f;
       stick.sprite = aim ? "joystick_mouse" : "joystick_move";
       stick.hideWhenWindowsOpen = aim;
@@ -516,6 +529,10 @@ JsonArray jsonFromTouchElements(std::vector<MobileTouchElement> const& elements)
 std::vector<MobileTouchElement> touchElementsFromConfig(Json const& config) {
   bool revamped = config.queryString("touch.layout", "revamped") != "legacy";
   auto elements = defaultTouchElements(revamped);
+  // Customizations saved for an older revamped layout are dropped so the new
+  // default arrangement applies; the legacy layout never changes.
+  if (revamped && config.queryInt("touch.revampedLayoutVersion", 1) < (int)RevampedTouchLayoutVersion)
+    return elements;
   if (auto saved = config.optQueryArray(revamped ? "touch.revampedElements" : "touch.elements")) {
     for (auto const& savedElementJson : *saved) {
       String id = savedElementJson.getString("id", "");
