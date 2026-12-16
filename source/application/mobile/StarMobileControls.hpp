@@ -190,7 +190,11 @@ String perfCounterModeName(PerformanceCounterMode mode);
 PerformanceCounterMode perfCounterModeFromName(String const& name, PerformanceCounterMode def = PerformanceCounterMode::Fps);
 // Bumped when the revamped default arrangement changes; saved revamped
 // layouts from an older version are replaced by the new defaults.
-constexpr unsigned RevampedTouchLayoutVersion = 2;
+constexpr unsigned RevampedTouchLayoutVersion = 3;
+// Revamped sprite buttons, as fractions of the element radius: the drawn
+// round backdrop and the (slightly larger) round touch area.
+constexpr float RevampedButtonDiscRadius = 0.80f;
+constexpr float RevampedButtonTouchRadius = 0.88f;
 std::vector<MobileTouchElement> defaultTouchElements(bool revamped = true);
 String touchElementSprite(MobileTouchElement const& element, bool held = false, unsigned aimMode = 0, unsigned hotbarGroup = 0);
 std::vector<MobileGamepadBinding> defaultGamepadBindings();
