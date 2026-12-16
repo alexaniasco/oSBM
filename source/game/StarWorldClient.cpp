@@ -683,7 +683,19 @@ void WorldClient::render(WorldRenderData& renderData, unsigned bufferTiles) {
 
   renderLightSources = std::move(lightingRenderCallback.lightSources);
 
-  if (!m_fullBright) {
+  // Only recompute the lightmap when the world actually advanced. When the
+  // render rate exceeds the sim rate (or catch-up runs zero ticks this
+  // frame), light sources, tiles and the light window are identical to the
+  // last calculation, so a second pass would produce the same lightmap.
+  // Skipping is visually exact: WorldRenderData keeps lightMap and
+  // lightMinPosition across frames (clear() does not touch them), the
+  // painter keeps the previously uploaded lightmap texture when
+  // waitForLighting() reports no update, and the lightmap offset is
+  // re-derived from the camera every frame, so it still tracks sub-tick
+  // camera interpolation.
+  bool worldAdvanced = m_lastLightingTickStamp != m_renderTickStamp;
+  if (!m_fullBright && worldAdvanced) {
+    m_lastLightingTickStamp = m_renderTickStamp;
     {
       MutexLocker m_prepLocker(m_lightMapPrepMutex);
       m_pendingLights = std::move(renderLightSources);

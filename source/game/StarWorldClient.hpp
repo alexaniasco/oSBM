@@ -459,6 +459,8 @@ private:
   // getTileCollisionBlocks (pointer-stable within a call via reserve).
   mutable List<CollisionBlock> m_nullCollisionScratch;
   uint64_t m_renderTickStamp = 1;
+  // m_renderTickStamp of the last frame that dispatched a lighting pass.
+  uint64_t m_lastLightingTickStamp = 0;
   float m_renderInterpolationAlpha = 1.0f;
   Maybe<Vec2F> m_mainPlayerRenderPosition;
   int64_t m_peripheralRenderFrame = 0;
