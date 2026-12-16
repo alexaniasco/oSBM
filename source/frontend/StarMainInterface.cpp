@@ -2143,31 +2143,38 @@ void MainInterface::placeDirectionalAimCursor(Vec2F anchorWorldPosition) {
   m_cursorScreenIPos = Vec2I::round(m_cursorScreenPos = target);
 }
 
+// Action wheel label from /interface/osbm/actionwheel.config, so translation
+// mods can patch it.
+static String actionWheelLabel(String const& key, String const& fallback) {
+  return Root::singleton().assets()->json("/interface/osbm/actionwheel.config:labels").getString(key, fallback);
+}
+
 List<MainInterface::ActionWheelItem> MainInterface::actionWheelItems() const {
   List<ActionWheelItem> items;
+  auto label = actionWheelLabel;
 
-  items.append({ActionWheelAction::Inventory, {}, "Inventory", m_inventoryWindow->containsNewItems() ? m_config->inventoryImageGlow : m_config->inventoryImage, {}, {}, true});
-  items.append({ActionWheelAction::Crafting, {}, "Crafting", m_config->craftImage, {}, {}, true});
-  items.append({ActionWheelAction::Codex, {}, "Codex", m_config->codexImage, {}, {}, true});
-  items.append({ActionWheelAction::QuestLog, {}, "Quests", m_config->questLogImage, {}, {}, true});
-  items.append({ActionWheelAction::Collections, {}, "Collections", m_config->collectionsImage, {}, {}, true});
-  items.append({ActionWheelAction::Chat, {}, "Chat", "/interface/osbm/chaticon.png", {}, {}, true});
+  items.append({ActionWheelAction::Inventory, {}, label("inventory", "Inventory"), m_inventoryWindow->containsNewItems() ? m_config->inventoryImageGlow : m_config->inventoryImage, {}, {}, true});
+  items.append({ActionWheelAction::Crafting, {}, label("crafting", "Crafting"), m_config->craftImage, {}, {}, true});
+  items.append({ActionWheelAction::Codex, {}, label("codex", "Codex"), m_config->codexImage, {}, {}, true});
+  items.append({ActionWheelAction::QuestLog, {}, label("quests", "Quests"), m_config->questLogImage, {}, {}, true});
+  items.append({ActionWheelAction::Collections, {}, label("collections", "Collections"), m_config->collectionsImage, {}, {}, true});
+  items.append({ActionWheelAction::Chat, {}, label("chat", "Chat"), "/interface/osbm/chaticon.png", {}, {}, true});
 
   bool hasMatterManipulator = (bool)m_client->mainPlayer()->inventory()->essentialItem(EssentialItem::BeamAxe);
-  items.append({ActionWheelAction::MatterManipulator, {}, "Matter Manipulator", hasMatterManipulator ? m_config->mmUpgradeImage : m_config->mmUpgradeImageDisabled, {}, {}, hasMatterManipulator});
+  items.append({ActionWheelAction::MatterManipulator, {}, label("matterManipulator", "Matter Manipulator"), hasMatterManipulator ? m_config->mmUpgradeImage : m_config->mmUpgradeImageDisabled, {}, {}, hasMatterManipulator});
 
   String swapHotbarImage = m_client->mainPlayer()->inventory()->customBarGroup() != 0
       ? "/interface/actionbar/swapcustombartwo.png"
       : "/interface/actionbar/swapcustombarone.png";
-  items.append({ActionWheelAction::SwapHotbar, {}, "Swap Hotbar", swapHotbarImage, {}, {}, true, 1.35f});
+  items.append({ActionWheelAction::SwapHotbar, {}, label("swapHotbar", "Swap Hotbar"), swapHotbarImage, {}, {}, true, 1.35f});
 
   if (m_client->canBeamUp())
-    items.append({ActionWheelAction::Deploy, {}, "Beam Up", m_config->beamUpImage, {}, {}, true});
+    items.append({ActionWheelAction::Deploy, {}, label("beamUp", "Beam Up"), m_config->beamUpImage, {}, {}, true});
   else
-    items.append({ActionWheelAction::Deploy, {}, "Deploy", m_client->canBeamDown(true) ? m_config->deployImage : m_config->deployImageDisabled, {}, {}, m_client->canBeamDown(true)});
+    items.append({ActionWheelAction::Deploy, {}, label("deploy", "Deploy"), m_client->canBeamDown(true) ? m_config->deployImage : m_config->deployImageDisabled, {}, {}, m_client->canBeamDown(true)});
 
   if (m_client->canBeamDown())
-    items.append({ActionWheelAction::BeamDown, {}, "Beam Down", m_config->beamDownImage, {}, {}, true});
+    items.append({ActionWheelAction::BeamDown, {}, label("beamDown", "Beam Down"), m_config->beamDownImage, {}, {}, true});
 
   return items;
 }
@@ -2186,7 +2193,7 @@ List<MainInterface::ActionWheelItem> MainInterface::inventoryWheelItems() const 
 
     String label = primaryItem ? primaryItem->friendlyName()
         : secondaryItem ? secondaryItem->friendlyName()
-        : strf("Slot {}", index + 1);
+        : actionWheelLabel("slot", "Slot <index>").replace("<index>", strf("{}", index + 1));
     items.append({ActionWheelAction::Inventory, SelectedActionBarLocation(index), label, {}, primaryItem, secondaryItem, (bool)(primaryItem || secondaryItem)});
   };
 
