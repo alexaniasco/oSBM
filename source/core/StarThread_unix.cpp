@@ -114,11 +114,32 @@ static void switchDistributeCurrentThread(String const& name) {
 }
 #endif
 
+#ifdef STAR_SYSTEM_ANDROID
+void registerFrameCriticalThread(int tid, bool add); // StarThread.cpp
+
+// Threads that carry per-frame gameplay load and run concurrently with the
+// main loop; handed to Android's performance-hint (ADPF) session so the
+// scheduler sizes their cores/clocks to the frame target instead of
+// boosting everything to the maximum.
+static bool androidThreadIsFrameCritical(String const& name) {
+  return name.beginsWith("WorldServerThread")
+      || name == "WorldClient::lightingMain"
+      || name == "UniverseServer"
+      || name == "ClientApplication::simTick";
+}
+#endif
+
 struct ThreadImpl {
   static void* runThread(void* data) {
     ThreadImpl* ptr = static_cast<ThreadImpl*>(data);
 #ifdef STAR_SYSTEM_SWITCH
     switchDistributeCurrentThread(ptr->name);
+#endif
+#ifdef STAR_SYSTEM_ANDROID
+    bool frameCritical = androidThreadIsFrameCritical(ptr->name);
+    int kernelTid = (int)gettid();
+    if (frameCritical)
+      registerFrameCriticalThread(kernelTid, true);
 #endif
     try {
 #if defined(STAR_SYSTEM_MACOS) || defined(STAR_SYSTEM_IOS)
@@ -140,6 +161,10 @@ struct ThreadImpl {
       else
         Logger::error("Unknown exception caught in Thread {}", ptr->name);
     }
+#ifdef STAR_SYSTEM_ANDROID
+    if (frameCritical)
+      registerFrameCriticalThread(kernelTid, false);
+#endif
     ptr->stopped = true;
 #if defined(STAR_SYSTEM_FAMILY_MOBILE) && defined(STAR_USE_RPMALLOC)
     // Unmap this thread's empty spans, then orphan the heap. finalize(1)
@@ -374,6 +399,14 @@ void Thread::sleepPrecise(unsigned msecs) {
   double now = Time::monotonicTime();
   double deadline = now + msecs / 1000.0;
 
+#if defined(__linux__) && !defined(STAR_SYSTEM_SWITCH)
+  // One absolute-deadline sleep instead of the halving re-check loop (#else):
+  // that loop woke the core ~10+ times in the last few milliseconds of every
+  // wait (each frame on the main loop, each tick on the world server thread),
+  // keeping it out of deep idle states -- measurable heat on phones for no
+  // visible pacing benefit.
+  sleepUntil(deadline);
+#else
   while (deadline - now > 0.010) {
     usleep((useconds_t)((deadline - now - 0.010) * 1e6));
     now = Time::monotonicTime();
@@ -383,6 +416,7 @@ void Thread::sleepPrecise(unsigned msecs) {
     usleep((useconds_t)((deadline - now) * 5e5));
     now = Time::monotonicTime();
   }
+#endif
 }
 
 void Thread::sleep(unsigned msecs) {

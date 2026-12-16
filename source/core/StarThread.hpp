@@ -26,6 +26,20 @@ public:
   // Should be less likely to sleep much longer than the given amount of time.
   static void sleepPrecise(unsigned millis);
 
+  // Sleep until the given Time::monotonicTime() deadline (seconds). On Linux
+  // and Android this is one absolute clock_nanosleep: the core can enter an
+  // idle state for the whole wait instead of waking repeatedly to re-check
+  // the clock (sleepPrecise's halving loop), at the cost of the scheduler's
+  // usual wakeup latency (tens of microseconds). Elsewhere it falls back to
+  // sleepPrecise.
+  static void sleepUntil(double monotonicDeadline);
+
+  // Kernel thread ids of the threads that carry per-frame gameplay load
+  // (world server, async lighting, universe server, client sim worker), for
+  // platform performance-hint APIs (Android ADPF). Only populated on Android.
+  // generation changes whenever the set changes.
+  static std::vector<int> frameCriticalThreadIds(uint64_t* generation = nullptr);
+
   // Yield this thread, offering the opportunity to reschedule.
   static void yield();
 

@@ -1,7 +1,62 @@
 #include "StarThread.hpp"
 #include "StarFormat.hpp"
+#include "StarTime.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <mutex>
+
+#if defined(__linux__) && !defined(STAR_SYSTEM_SWITCH)
+#include <errno.h>
+#include <time.h>
+#define STAR_THREAD_ABSOLUTE_SLEEP
+#endif
 
 namespace Star {
+
+void Thread::sleepUntil(double monotonicDeadline) {
+#ifdef STAR_THREAD_ABSOLUTE_SLEEP
+  // Time::monotonicTime() reads CLOCK_MONOTONIC (StarTime_unix.cpp), so the
+  // deadline can be handed to the kernel as-is.
+  if (!(monotonicDeadline > Time::monotonicTime()))
+    return;
+  timespec ts;
+  double whole = std::floor(monotonicDeadline);
+  ts.tv_sec = (time_t)whole;
+  ts.tv_nsec = std::clamp<long>((long)((monotonicDeadline - whole) * 1e9), 0, 999999999);
+  while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &ts, nullptr) == EINTR) {}
+#else
+  double remaining = monotonicDeadline - Time::monotonicTime();
+  if (remaining > 0.0)
+    sleepPrecise((unsigned)std::ceil(remaining * 1000.0));
+#endif
+}
+
+namespace {
+  std::mutex s_frameCriticalMutex;
+  std::vector<int> s_frameCriticalTids;
+  uint64_t s_frameCriticalGeneration = 0;
+}
+
+// Called from the unix thread entry/exit (Android only); see StarThread_unix.cpp.
+void registerFrameCriticalThread(int tid, bool add) {
+  std::lock_guard<std::mutex> lock(s_frameCriticalMutex);
+  auto it = std::find(s_frameCriticalTids.begin(), s_frameCriticalTids.end(), tid);
+  if (add && it == s_frameCriticalTids.end())
+    s_frameCriticalTids.push_back(tid);
+  else if (!add && it != s_frameCriticalTids.end())
+    s_frameCriticalTids.erase(it);
+  else
+    return;
+  ++s_frameCriticalGeneration;
+}
+
+std::vector<int> Thread::frameCriticalThreadIds(uint64_t* generation) {
+  std::lock_guard<std::mutex> lock(s_frameCriticalMutex);
+  if (generation)
+    *generation = s_frameCriticalGeneration;
+  return s_frameCriticalTids;
+}
 
 ReadersWriterMutex::ReadersWriterMutex()
   : m_readers(), m_writers(), m_readWaiters(), m_writeWaiters() {}
