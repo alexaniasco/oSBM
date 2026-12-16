@@ -2736,7 +2736,7 @@ private:
     float baseRadius = state.touchConfig.revamped
         ? std::min(canvasSize.x, canvasSize.y) * (56.0f / 720.0f) * state.touchConfig.size
         : std::min(canvasSize.x, canvasSize.y) * 0.075f * state.touchConfig.size;
-    float radius = baseRadius * std::clamp(element.size, 0.45f, 2.4f);
+    float radius = baseRadius * std::clamp(element.size, MinTouchElementSize, MaxTouchElementSize);
     ImVec2 center(canvasMin.x + element.position[0] * canvasSize.x, canvasMin.y + element.position[1] * canvasSize.y);
 
     // Match the in-game overlay: opaque contrast colours (the inversion blend
@@ -2876,7 +2876,7 @@ private:
     if (state.selectedTouchElement >= 0 && state.selectedTouchElement < (int)state.touchElements.size()) {
       auto& selected = state.touchElements[state.selectedTouchElement];
       ImGui::Text("%s: %s", launcherText("touchPreview.selectedLabel", "Selected").utf8Ptr(), selected.label.utf8Ptr());
-      ImGui::SliderFloat(launcherText("touchPreview.selectedSize", "Selected size").utf8Ptr(), &selected.size, 0.45f, 2.4f);
+      ImGui::SliderFloat(launcherText("touchPreview.selectedSize", "Selected size").utf8Ptr(), &selected.size, MinTouchElementSize, MaxTouchElementSize);
       if (selected.kind == MobileTouchElementKind::PerformanceCounter)
         perfCounterModeCombo(selected.perfCounterMode);
     }
@@ -3250,7 +3250,7 @@ private:
         }
         ImGui::EndCombo();
       }
-      ImGui::SliderFloat(launcherText("touchManager.buttonSize", "Button size").utf8Ptr(), &state.newTouchButtonSize, 0.45f, 2.4f);
+      ImGui::SliderFloat(launcherText("touchManager.buttonSize", "Button size").utf8Ptr(), &state.newTouchButtonSize, MinTouchElementSize, MaxTouchElementSize);
       if (ImGui::Button(launcherText("common.create", "Create").utf8Ptr(), ImVec2(140.0f, 0.0f))) {
         auto action = choices[state.newTouchActionIndex].second;
         MobileTouchElement element;
@@ -3294,7 +3294,7 @@ private:
             if (ImGui::InputText(launcherText("touchManager.displayedText", "Displayed text").utf8Ptr(), state.touchLabelBuffer, sizeof(state.touchLabelBuffer)))
               element.label = String(state.touchLabelBuffer).trim();
           }
-          ImGui::SliderFloat(launcherText("touchManager.elementSize", "Size").utf8Ptr(), &element.size, 0.45f, 2.4f);
+          ImGui::SliderFloat(launcherText("touchManager.elementSize", "Size").utf8Ptr(), &element.size, MinTouchElementSize, MaxTouchElementSize);
           float position[2] = {element.position[0], element.position[1]};
           if (ImGui::SliderFloat2(launcherText("touchManager.position", "Position").utf8Ptr(), position, 0.03f, 0.97f))
             element.position = {position[0], position[1]};

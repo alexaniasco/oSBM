@@ -747,6 +747,7 @@ void WorldClient::render(WorldRenderData& renderData, unsigned bufferTiles) {
   ++m_peripheralRenderFrame;
   const int64_t peripheralSkipInterval = deepLoad ? 4 : 3;
 
+  m_mainPlayerRenderPosition.reset();
   for (auto const& entity : visibleEntities) {
       if (m_startupHiddenEntities.contains(entity->entityId()))
         continue;
@@ -791,6 +792,8 @@ void WorldClient::render(WorldRenderData& renderData, unsigned bufferTiles) {
 #endif
       }
       renderData.entityDrawableOffsets.append(renderOffset);
+      if (entity == m_mainPlayer)
+        m_mainPlayerRenderPosition = entity->position() + renderOffset;
 
 #ifdef STAR_PLATFORM_MOBILE
       // [perf-interp]: measure rendered-motion smoothness of the focal
@@ -1564,6 +1567,10 @@ List<PacketPtr> WorldClient::getOutgoingPackets() {
 
 void WorldClient::setRenderInterpolationAlpha(float alpha) {
   m_renderInterpolationAlpha = alpha;
+}
+
+Maybe<Vec2F> WorldClient::mainPlayerRenderPosition() const {
+  return m_mainPlayerRenderPosition;
 }
 
 Maybe<Json> WorldClient::receiveMessage(ConnectionId fromConnection, String const& message, JsonArray const& args) {

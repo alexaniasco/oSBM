@@ -228,11 +228,13 @@ std::vector<MobileTouchElement> defaultTouchElements(bool revamped) {
       elements.push_back(std::move(element));
     };
     auto single = MobileTouchPressMode::SinglePress;
-    // Layout v3 (RevampedTouchLayoutVersion): round, larger buttons. The
-    // right thumb owns combat: hands, jump and dash sit on an arc around the
-    // aim stick, head tech and interact to its upper right, hotbar slots in
-    // a row above. The left thumb owns movement plus a compact row of
-    // secondary toggles above the stick; system buttons line the left edge.
+    // Layout v4 (RevampedTouchLayoutVersion): round, larger buttons and
+    // sticks. The right thumb owns combat: hands, jump and dash sit on an arc
+    // around the aim stick, head tech and interact to its upper right, hotbar
+    // slots in a row above. The left thumb owns movement: its stick sits a
+    // thumb's reach in from the edge (at the edge the thumb has to bend back
+    // to reach it) under a compact row of secondary toggles; system buttons
+    // line the left edge.
     // Positions are spaced for round buttons on a ~20:9 phone. The left-side
     // copies of the hand and hotbar buttons are kept but disabled: they are
     // still available in the controls editor for players who want them.
@@ -245,36 +247,36 @@ std::vector<MobileTouchElement> defaultTouchElements(bool revamped) {
       button(std::move(id), std::move(label), position, std::move(action), std::move(sprite), mode);
       elements.back().enabled = false;
     };
-    spare("hotbarPrevious", "Previous slot", {0.09f, 0.49f}, wheelAction(true), "cyclehotbar_left", single);
-    spare("hotbarNext", "Next slot", {0.16f, 0.47f}, wheelAction(false), "cyclehotbar_right", single);
-    spare("leftHand", "Left hand", {0.24f, 0.53f}, mouseAction(MouseButton::Left), "leftmouse");
-    spare("rightHand", "Right hand", {0.28f, 0.65f}, mouseAction(MouseButton::Right), "rightmouse");
-    secondary("shift", "Walk / precise mining", {0.080f, 0.53f}, keyAction(Key::LShift), "shifttoggle", MobileTouchPressMode::Toggle);
-    secondary("freelook", "Look around", {0.135f, 0.505f}, keyAction(Key::LCtrl), "freelook", MobileTouchPressMode::Hold);
+    spare("hotbarPrevious", "Previous slot", {0.120f, 0.62f}, wheelAction(true), "cyclehotbar_left", single);
+    spare("hotbarNext", "Next slot", {0.120f, 0.82f}, wheelAction(false), "cyclehotbar_right", single);
+    spare("leftHand", "Left hand", {0.420f, 0.62f}, mouseAction(MouseButton::Left), "leftmouse");
+    spare("rightHand", "Right hand", {0.420f, 0.82f}, mouseAction(MouseButton::Right), "rightmouse");
+    secondary("shift", "Walk / precise mining", {0.181f, 0.47f}, keyAction(Key::LShift), "shifttoggle", MobileTouchPressMode::Toggle);
+    secondary("freelook", "Look around", {0.240f, 0.445f}, keyAction(Key::LCtrl), "freelook", MobileTouchPressMode::Hold);
     MobileTouchAction aimMode; aimMode.kind = MobileTouchActionKind::TouchAimModeCycle;
-    secondary("aimMode", "Aim mode", {0.190f, 0.505f}, aimMode, "cyclestick_left", single);
-    secondary("hotbarGroup", "Swap hotbars", {0.245f, 0.53f}, keyAction(Key::X), "cyclehotbar_1", single);
+    secondary("aimMode", "Aim mode", {0.300f, 0.445f}, aimMode, "cyclestick_left", single);
+    secondary("hotbarGroup", "Swap hotbars", {0.359f, 0.47f}, keyAction(Key::X), "cyclehotbar_1", single);
     MobileTouchAction visibility; visibility.kind = MobileTouchActionKind::OverlayVisibilityCycle;
     secondary("hideUI", "Show / hide controls", {0.035f, 0.73f}, visibility, "hideUI", single);
     secondary("pause", "Pause", {0.035f, 0.84f}, keyAction(Key::Escape), "pause", single);
     secondary("chat", "Chat", {0.035f, 0.945f}, keyAction(Key::Return), "chat", single);
-    button("aimHotbarPrevious", "Previous slot", {0.830f, 0.37f}, wheelAction(true), "cyclehotbar_left", single, true);
-    button("aimHotbarNext", "Next slot", {0.890f, 0.37f}, wheelAction(false), "cyclehotbar_right", single, true);
-    button("aimLeftHand", "Left hand", {0.808f, 0.555f}, mouseAction(MouseButton::Left), "leftmouse", MobileTouchPressMode::Hold, true);
-    button("aimRightHand", "Right hand", {0.771f, 0.668f}, mouseAction(MouseButton::Right), "rightmouse", MobileTouchPressMode::Hold, true);
-    button("jump", "Jump", {0.770f, 0.807f}, keyAction(Key::Space), "jump", MobileTouchPressMode::Hold, true);
+    button("aimHotbarPrevious", "Previous slot", {0.800f, 0.27f}, wheelAction(true), "cyclehotbar_left", single, true);
+    button("aimHotbarNext", "Next slot", {0.875f, 0.27f}, wheelAction(false), "cyclehotbar_right", single, true);
+    button("aimLeftHand", "Left hand", {0.802f, 0.495f}, mouseAction(MouseButton::Left), "leftmouse", MobileTouchPressMode::Hold, true);
+    button("aimRightHand", "Right hand", {0.759f, 0.610f}, mouseAction(MouseButton::Right), "rightmouse", MobileTouchPressMode::Hold, true);
+    button("jump", "Jump", {0.749f, 0.758f}, keyAction(Key::Space), "jump", MobileTouchPressMode::Hold, true);
     MobileTouchAction dash; dash.kind = MobileTouchActionKind::BodyTech;
-    button("tech", "Dash / body tech", {0.806f, 0.922f}, dash, "bodytech", single, true);
-    button("headTech", "Head tech", {0.866f, 0.508f}, keyAction(Key::F), "headtech", MobileTouchPressMode::Hold, true);
-    button("interact", "E", {0.950f, 0.591f}, keyAction(Key::E), "buttonempty", single, true);
+    button("tech", "Dash / body tech", {0.777f, 0.894f}, dash, "bodytech", single, true);
+    button("headTech", "Head tech", {0.870f, 0.449f}, keyAction(Key::F), "headtech", MobileTouchPressMode::Hold, true);
+    button("interact", "E", {0.961f, 0.539f}, keyAction(Key::E), "buttonempty", single, true);
     // Buttons take priority over the sticks' generous acquisition areas.
     for (bool aim : {false, true}) {
       MobileTouchElement stick;
       stick.id = aim ? "aimJoystick" : "joystick";
       stick.label = aim ? "Aim" : "Move";
       stick.kind = aim ? MobileTouchElementKind::AimJoystick : MobileTouchElementKind::Joystick;
-      stick.position = {aim ? 0.87f : 0.16f, 0.74f};
-      stick.size = 2.0f;
+      stick.position = {aim ? 0.87f : 0.27f, 0.72f};
+      stick.size = 2.5f;
       stick.sprite = aim ? "joystick_mouse" : "joystick_move";
       stick.hideWhenWindowsOpen = aim;
       elements.push_back(std::move(stick));
@@ -1022,7 +1024,7 @@ public:
           && m_textureLoader(touchElementSprite(element)))
         continue;
       Vec2F center = elementCenter(element);
-      float elementRadius = radius * std::clamp(element.size, 0.45f, 2.4f);
+      float elementRadius = radius * std::clamp(element.size, MinTouchElementSize, MaxTouchElementSize);
       float drawRadius = elementRadius / radiusScale;
 
       if (element.kind == MobileTouchElementKind::Joystick) {
@@ -1068,7 +1070,7 @@ public:
           if (!elementVisible(element) || element.sprite.empty())
             continue;
           Vec2F center = elementCenter(element);
-          float r = radius * std::clamp(element.size, 0.45f, 2.4f);
+          float r = radius * std::clamp(element.size, MinTouchElementSize, MaxTouchElementSize);
           bool stick = element.kind == MobileTouchElementKind::Joystick || element.kind == MobileTouchElementKind::AimJoystick;
           if (stick != stickPass)
             continue;
@@ -1325,7 +1327,7 @@ private:
       for (auto const& element : m_elements) {
         if (element.kind != MobileTouchElementKind::Button || !elementVisible(element))
           continue;
-        float elementRadius = radius * std::clamp(element.size, 0.45f, 2.4f);
+        float elementRadius = radius * std::clamp(element.size, MinTouchElementSize, MaxTouchElementSize);
         float distance = (pos - elementCenter(element)).magnitude();
         if (distance <= elementRadius * RevampedButtonTouchRadius && distance < bestDistance) {
           bestDistance = distance;
@@ -1343,7 +1345,7 @@ private:
           continue;
 
         Vec2F center = elementCenter(element);
-        float elementRadius = radius * std::clamp(element.size, 0.45f, 2.4f);
+        float elementRadius = radius * std::clamp(element.size, MinTouchElementSize, MaxTouchElementSize);
         bool buttonHit = m_config.revamped
             ? element.id == nearestButton
             : insideCircle(pos, center, elementRadius * 0.70f);
@@ -1466,7 +1468,7 @@ private:
       m_joystickCurrent = pos;
       float radius = controlRadius();
       if (auto element = findElement(ptr->elementId))
-        radius *= std::clamp(element->size, 0.45f, 2.4f);
+        radius *= std::clamp(element->size, MinTouchElementSize, MaxTouchElementSize);
       Vec2F delta = pos - m_joystickOrigin;
       float mag = delta.magnitude();
       if (mag > radius)
@@ -1619,7 +1621,7 @@ private:
 
   String dpadDirection(MobileTouchElement const& element, Vec2F const& pos) const {
     Vec2F delta = pos - elementCenter(element);
-    float radius = controlRadius() * std::clamp(element.size, 0.45f, 2.4f);
+    float radius = controlRadius() * std::clamp(element.size, MinTouchElementSize, MaxTouchElementSize);
     if (delta.magnitude() < radius * 0.25f)
       return {};
     if (std::abs(delta[0]) > std::abs(delta[1]))
@@ -1655,7 +1657,7 @@ private:
     state.currentPos = pos;
     float radius = controlRadius();
     if (auto element = findElement(state.elementId))
-      radius *= std::clamp(element->size, 0.45f, 2.4f);
+      radius *= std::clamp(element->size, MinTouchElementSize, MaxTouchElementSize);
 
     Vec2F delta = pos - m_aimJoystickOrigin;
     float mag = delta.magnitude();

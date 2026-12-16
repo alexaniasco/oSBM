@@ -118,13 +118,14 @@ void GuiContext::setInterfaceScale(float interfaceScale) {
 float GuiContext::mobileInterfaceSize() const {
   auto config = Root::singleton().configuration();
   Vec2U canvas = windowSize();
-  // What drew before the size slider existed, so untouched settings keep
-  // their size: Android's AUTO filled 500 interface pixels and capped every
-  // setting there; iOS clamped AUTO for tablets and did not cap.
+  // Untouched settings: Android's AUTO fills MobileInterfaceDefaultHeight
+  // interface pixels and caps old explicit settings there; iOS keeps the
+  // size it drew before the slider existed (500 pixels, clamped for
+  // tablets) and did not cap.
   float autoScale = mobileInterfaceDefaultScale(canvas);
   float legacyMaxScale = autoScale;
 #ifdef STAR_SYSTEM_IOS
-  autoScale = std::clamp((float)std::min(canvas[0], canvas[1]) / MobileInterfaceDefaultHeight, 1.35f, 2.4f);
+  autoScale = std::clamp((float)std::min(canvas[0], canvas[1]) / 500.0f, 1.35f, 2.4f);
   legacyMaxScale = mobileInterfaceScaleRange(canvas).largest;
 #endif
   return Star::mobileInterfaceSize(canvas,

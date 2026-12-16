@@ -184,6 +184,10 @@ public:
   // Fraction of the current sim tick elapsed at render time; drawables render
   // at lerp(previous tick, current tick, alpha). 1.0 disables interpolation.
   void setRenderInterpolationAlpha(float alpha);
+  // Where the last render() drew the main player (its tick position plus
+  // the sub-tick interpolation offset), so UI anchored to the player (the
+  // touch aim cursor) moves with the drawn sprite instead of per tick.
+  Maybe<Vec2F> mainPlayerRenderPosition() const;
   List<AudioInstancePtr> pullPendingAudio();
   List<AudioInstancePtr> pullPendingMusic();
 
@@ -456,6 +460,7 @@ private:
   mutable List<CollisionBlock> m_nullCollisionScratch;
   uint64_t m_renderTickStamp = 1;
   float m_renderInterpolationAlpha = 1.0f;
+  Maybe<Vec2F> m_mainPlayerRenderPosition;
   int64_t m_peripheralRenderFrame = 0;
   int64_t m_lastRenderTimeUs = 0;
 

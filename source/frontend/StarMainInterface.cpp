@@ -1028,6 +1028,10 @@ void MainInterface::render() {
     int64_t gapUs = m_lastBarsRenderTimeUs != 0 ? nowUs - m_lastBarsRenderTimeUs : 0;
     bool underLoad = gapUs > 50000;
     int64_t replayInterval = gapUs > 75000 ? 4 : 3;
+    if (!underLoad && m_paneManager.windowReplayActive()) {
+      underLoad = true;
+      replayInterval = 2;
+    }
     m_lastBarsRenderTimeUs = nowUs;
     auto const& renderer = m_guiContext->renderer();
     bool replayed = false;
@@ -1901,6 +1905,19 @@ void MainInterface::updateCursor() {
 }
 
 void MainInterface::renderCursor() {
+  // The directional-aim cursor hangs at a fixed offset from the player. Input
+  // events place it against the player's last simulated position, which
+  // steps once per sim tick while the camera and the player's sprite move
+  // smoothly (render interpolation), so it visibly shook against the player
+  // whenever they moved. Re-place it against where the player is drawn this
+  // frame. (Render-snapshot state only: safe while a sim tick overlaps.)
+  if (m_mobileDirectionalAimActive) {
+    if (auto worldClient = m_client->worldClient()) {
+      if (auto drawn = worldClient->mainPlayerRenderPosition())
+        placeDirectionalAimCursor(*drawn);
+    }
+  }
+
   // if we're currently playing a cinematic, we should not render the mouse.
   if (m_cinematicOverlay && !m_cinematicOverlay->completed())
     return m_guiContext->applicationController()->setCursorVisible(false);
@@ -2112,16 +2129,18 @@ bool MainInterface::handleActionWheelEvent(ActionWheelEvent const& event) {
 }
 
 bool MainInterface::handleDirectionalAimEvent(DirectionalAimEvent const& event) {
-  auto player = m_client->mainPlayer();
-  Vec2F anchor = m_worldPainter->camera().worldToScreen(player->position());
-  Vec2F target = anchor + event.direction * event.radius;
-  target[0] = std::clamp(target[0], 0.0f, (float)windowWidth());
-  target[1] = std::clamp(target[1], 0.0f, (float)windowHeight());
-
-  m_cursorScreenIPos = Vec2I::round(m_cursorScreenPos = target);
+  m_mobileDirectionalAimOffset = event.direction * event.radius;
+  placeDirectionalAimCursor(m_client->mainPlayer()->position());
   m_cursorVisible = event.cursorVisible;
   m_mobileDirectionalAimActive = true;
   return true;
+}
+
+void MainInterface::placeDirectionalAimCursor(Vec2F anchorWorldPosition) {
+  Vec2F target = m_worldPainter->camera().worldToScreen(anchorWorldPosition) + m_mobileDirectionalAimOffset;
+  target[0] = std::clamp(target[0], 0.0f, (float)windowWidth());
+  target[1] = std::clamp(target[1], 0.0f, (float)windowHeight());
+  m_cursorScreenIPos = Vec2I::round(m_cursorScreenPos = target);
 }
 
 List<MainInterface::ActionWheelItem> MainInterface::actionWheelItems() const {
