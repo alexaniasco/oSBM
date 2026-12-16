@@ -114,10 +114,16 @@ public:
   bool writeData() override;
   bool readData() override;
 
+  // Called (with the pipe locked, so it must not call back into this socket)
+  // whenever the paired socket places packets in this socket's incoming
+  // queue, so a reader can wait instead of polling. Empty clears it.
+  void setReceiveNotifier(function<void()> notifier);
+
 private:
   struct Pipe {
     Mutex mutex;
     Deque<PacketPtr> queue;
+    function<void()> notifier;
   };
 
   LocalPacketSocket(shared_ptr<Pipe> incomingPipe, weak_ptr<Pipe> outgoingPipe);

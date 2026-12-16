@@ -62,7 +62,22 @@ void SystemWorldServerThread::run() {
   double nextPeriodicStore = now + 300.0; // store every 5 minutes
   double nextTriggeredStore = now; // debounce window for triggered stores
 
+  bool suspended = false;
   while (!m_stop) {
+    // App in the background on a phone: idle (see WorldServerThread::run).
+    if (applicationSuspended()) {
+      if (!suspended) {
+        suspended = true;
+        store();
+      }
+      Thread::sleep(100);
+      continue;
+    }
+    if (suspended) {
+      suspended = false;
+      tickApproacher.reset();
+    }
+
     LogMap::set(strf("system_{}_update_rate", m_systemLocation), strf("{:4.2f}Hz", tickApproacher.rate()));
 
     update();

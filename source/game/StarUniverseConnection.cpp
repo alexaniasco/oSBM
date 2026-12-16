@@ -139,11 +139,20 @@ UniverseConnectionServer::UniverseConnectionServer(PacketReceiveCallback packetR
       RecursiveMutexLocker connectionsLocker(m_connectionsMutex);
       try {
         while (!m_shutdown) {
+          // Read before handling connections, so packets that arrive while
+          // they are handled still end the wait below.
+          uint64_t seenGeneration;
+          {
+            MutexLocker wakeLocker(m_wakeMutex);
+            seenGeneration = m_wakeGeneration;
+          }
+
           connectionsLocker.lock();
           auto connections = m_connections.pairs();
           connectionsLocker.unlock();
 
           bool dataTransmitted = false;
+          bool needsPolling = false;
           size_t handledCount = 0;
           for (auto& p : connections) {
             if (p.second->workerIndex != i)
@@ -153,6 +162,9 @@ UniverseConnectionServer::UniverseConnectionServer(PacketReceiveCallback packetR
             MutexLocker connectionLocker(p.second->mutex);
             if (!p.second->packetSocket || !p.second->packetSocket->isOpen())
               continue;
+            // Real sockets (TCP, P2P) have to be polled; local ones notify.
+            if (!dynamic_cast<LocalPacketSocket*>(p.second->packetSocket.get()))
+              needsPolling = true;
 
             try {
               p.second->packetSocket->sendPackets(take(p.second->sendQueue));
@@ -188,8 +200,17 @@ UniverseConnectionServer::UniverseConnectionServer(PacketReceiveCallback packetR
           }
           m_workerStats[i].connectionsHandled = handledCount;
 
-          if (!dataTransmitted)
-            Thread::sleep(PacketSocketPollSleep);
+          if (!dataTransmitted) {
+            if (needsPolling) {
+              Thread::sleep(PacketSocketPollSleep);
+            } else {
+              // Only local connections (or none): wait for packets. The
+              // timeout is a safety net, longer while the app is suspended.
+              MutexLocker wakeLocker(m_wakeMutex);
+              if (m_wakeGeneration == seenGeneration && !m_shutdown)
+                m_wakeCondition.wait(m_wakeMutex, applicationSuspended() ? 1000u : 100u);
+            }
+          }
         }
       } catch (std::exception const& e) {
         Logger::error("Exception caught in UniverseConnectionServer::worker_{}, closing assigned connections: {}", i, e.what());
@@ -204,6 +225,7 @@ UniverseConnectionServer::UniverseConnectionServer(PacketReceiveCallback packetR
 
 UniverseConnectionServer::~UniverseConnectionServer() {
   m_shutdown = true;
+  wakeWorkers();
   for (auto& thread : m_processingThreads)
     thread.finish();
   removeAllConnections();
@@ -251,7 +273,17 @@ void UniverseConnectionServer::addConnection(ConnectionId clientId, UniverseConn
   connection->receiveQueue = std::move(uc.m_receiveQueue);
   connection->lastActivityTime = Time::monotonicMilliseconds();
   connection->workerIndex = clientId % m_numWorkerThreads;
+  if (auto local = dynamic_cast<LocalPacketSocket*>(connection->packetSocket.get()))
+    local->setReceiveNotifier([this]() { wakeWorkers(); });
   m_connections.add(clientId, std::move(connection));
+  connectionsLocker.unlock();
+  wakeWorkers();
+}
+
+void UniverseConnectionServer::wakeWorkers() {
+  MutexLocker wakeLocker(m_wakeMutex);
+  ++m_wakeGeneration;
+  m_wakeCondition.broadcast();
 }
 
 UniverseConnection UniverseConnectionServer::removeConnection(ConnectionId clientId) {
@@ -262,6 +294,10 @@ UniverseConnection UniverseConnectionServer::removeConnection(ConnectionId clien
   auto conn = m_connections.take(clientId);
   connectionsLocker.unlock();
   MutexLocker connectionLocker(conn->mutex);
+
+  // The socket outlives this server once handed back; stop it waking us.
+  if (auto local = dynamic_cast<LocalPacketSocket*>(conn->packetSocket.get()))
+    local->setReceiveNotifier({});
 
   UniverseConnection uc;
   uc.m_packetSocket = take(conn->packetSocket);

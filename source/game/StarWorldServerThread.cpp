@@ -274,7 +274,26 @@ void WorldServerThread::run() {
     double fidelityScore = 0.0;
     WorldServerFidelity automaticFidelity = WorldServerFidelity::Medium;
 
+    bool suspended = false;
     while (!m_stop && !m_errorOccurred) {
+      // App in the background on a phone: the player's client is frozen, so
+      // stop simulating (nothing attacks an absent player, no battery drain).
+      // Store once on the way out, since the OS may kill a background app.
+      if (applicationSuspended()) {
+        if (!suspended) {
+          suspended = true;
+          sync();
+          storageTimer.restart(storageInterval);
+        }
+        Thread::sleep(100);
+        continue;
+      }
+      if (suspended) {
+        // Don't race to catch up on the ticks skipped while suspended.
+        suspended = false;
+        tickApproacher.reset();
+      }
+
       auto fidelity = lockedFidelity.value(automaticFidelity);
       LogMap::set(strf("server_{}_fidelity", m_worldId), WorldServerFidelityNames.getRight(fidelity));
       LogMap::set(strf("server_{}_update", m_worldId), strf("{:4.2f}Hz", tickApproacher.rate()));

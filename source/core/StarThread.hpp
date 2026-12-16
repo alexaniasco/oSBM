@@ -177,6 +177,12 @@ private:
   unique_ptr<MutexImpl> m_impl;
 };
 
+// Set by mobile platforms while the OS has the app in the background, where
+// the main thread is blocked: local server threads idle instead of
+// simulating (and draining the battery) until it returns.
+void setApplicationSuspended(bool suspended);
+bool applicationSuspended();
+
 class ConditionVariable {
 public:
   ConditionVariable();

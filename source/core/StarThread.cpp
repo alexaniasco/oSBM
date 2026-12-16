@@ -1,4 +1,6 @@
 #include "StarThread.hpp"
+
+#include <atomic>
 #include "StarFormat.hpp"
 #include "StarTime.hpp"
 
@@ -171,6 +173,18 @@ bool WriteLocker::tryLock() {
     return m_locked;
   }
   return true;
+}
+
+namespace {
+std::atomic<bool> g_applicationSuspended{false};
+}
+
+void setApplicationSuspended(bool suspended) {
+  g_applicationSuspended.store(suspended, std::memory_order_relaxed);
+}
+
+bool applicationSuspended() {
+  return g_applicationSuspended.load(std::memory_order_relaxed);
 }
 
 }

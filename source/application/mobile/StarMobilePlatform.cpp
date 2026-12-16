@@ -844,6 +844,16 @@ private:
 #ifdef STAR_SYSTEM_ANDROID
     SDL_SetHint(SDL_HINT_ANDROID_ALLOW_RECREATE_ACTIVITY, "0");
     SDL_SetHint(SDL_HINT_ANDROID_BLOCK_ON_PAUSE, "1");
+    // Lifecycle events arrive on the Java thread before the main loop sees
+    // them (and BLOCK_ON_PAUSE then stops the main loop), so flag the
+    // background state from an event watch: server threads read it to idle.
+    SDL_AddEventWatch([](void*, SDL_Event* event) -> bool {
+      if (event->type == SDL_EVENT_WILL_ENTER_BACKGROUND || event->type == SDL_EVENT_DID_ENTER_BACKGROUND)
+        setApplicationSuspended(true);
+      else if (event->type == SDL_EVENT_WILL_ENTER_FOREGROUND || event->type == SDL_EVENT_DID_ENTER_FOREGROUND)
+        setApplicationSuspended(false);
+      return true;
+    }, nullptr);
     SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
     SDL_SetHint(SDL_HINT_RENDER_VSYNC, "0");
     SDL_SetHint(SDL_HINT_VIDEO_SYNC_WINDOW_OPERATIONS, "0");

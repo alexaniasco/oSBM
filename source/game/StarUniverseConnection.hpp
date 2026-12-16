@@ -135,10 +135,18 @@ private:
   mutable RecursiveMutex m_connectionsMutex;
   HashMap<ConnectionId, shared_ptr<Connection>> m_connections;
 
+  void wakeWorkers();
+
   List<ThreadFunction<void>> m_processingThreads;
   List<WorkerStats> m_workerStats;
   atomic<bool> m_shutdown;
   size_t m_numWorkerThreads;
+
+  // Workers whose connections are all local (single player) sleep on this
+  // until packets arrive instead of polling every millisecond.
+  Mutex m_wakeMutex;
+  ConditionVariable m_wakeCondition;
+  uint64_t m_wakeGeneration = 0;
 };
 
 }// namespace Star

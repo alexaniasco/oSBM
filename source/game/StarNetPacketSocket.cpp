@@ -107,6 +107,15 @@ void LocalPacketSocket::sendPackets(List<PacketPtr> packets) {
 #endif
 
     outgoingPipe->queue.appendAll(std::move(packets));
+    if (outgoingPipe->notifier)
+      outgoingPipe->notifier();
+  }
+}
+
+void LocalPacketSocket::setReceiveNotifier(function<void()> notifier) {
+  if (auto pipe = m_incomingPipe.load()) {
+    MutexLocker locker(pipe->mutex);
+    pipe->notifier = std::move(notifier);
   }
 }
 
