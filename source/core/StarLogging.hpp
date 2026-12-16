@@ -10,6 +10,12 @@
 
 namespace Star {
 
+// Periodic [perf-*] timing logs. They time and name every pane or script per
+// frame, which costs real time on a phone, so on mobile they are off unless
+// the player turns on "performance.instrumentation" (desktop: always on).
+void setPerfInstrumentation(bool enabled);
+bool perfInstrumentation();
+
 enum class LogLevel {
   Debug,
   Info,

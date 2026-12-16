@@ -613,7 +613,7 @@ CaseInsensitiveStringSet const& Assets::scanExtension(String const& extension) c
 }
 
 Json Assets::json(String const& path) const {
-#ifdef STAR_SYSTEM_SWITCH
+#if defined(STAR_SYSTEM_SWITCH) || defined(STAR_PLATFORM_MOBILE)
   // Per-thread memoization of json lookups. The sim worker, server world
   // thread and main thread all funnel frequent, highly repetitive config
   // lookups through here; each one otherwise takes the exclusive assets
@@ -638,7 +638,7 @@ Json Assets::json(String const& path) const {
   validatePath(components, true, false);
 
   Json result = as<JsonData>(getAsset(AssetId{AssetType::Json, std::move(components)}))->json;
-#ifdef STAR_SYSTEM_SWITCH
+#if defined(STAR_SYSTEM_SWITCH) || defined(STAR_PLATFORM_MOBILE)
   if (tlJsonCache.entries.size() >= 8192)
     tlJsonCache.entries.clear();
   tlJsonCache.entries[path] = result;

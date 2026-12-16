@@ -479,7 +479,7 @@ void MovementController::tickMaster(float dt) {
   setTimestep(dt);
   auto geometry = world()->geometry();
 
-#ifdef STAR_SYSTEM_SWITCH
+#if defined(STAR_SYSTEM_SWITCH) || defined(STAR_PLATFORM_MOBILE)
   // World gravity varies only across dungeon regions; refreshing the cached
   // value every 3rd tick trades a per-tick world query for a <=100ms delay
   // when crossing a zero-g region boundary.
@@ -886,7 +886,7 @@ void MovementController::updateForceRegions(float) {
 }
 
 void MovementController::updateLiquidPercentage() {
-#ifdef STAR_SYSTEM_SWITCH
+#if defined(STAR_SYSTEM_SWITCH) || defined(STAR_PLATFORM_MOBILE)
   // The body-box liquid query is a per-tick tile-region scan per entity;
   // liquid immersion changes on wading/weather timescales, so refreshing it
   // every 3rd tick (~100ms) is imperceptible and cuts a fixed world-query

@@ -192,6 +192,8 @@ constexpr float TouchTargetRadiusMm = 3.0f;
 // Keeping this at the app boundary avoids a game-layer dependency here.
 std::atomic_bool g_mobileGameplayActive{false};
 std::atomic_bool g_mobileInterfaceObstructed{false};
+// Pause menu open: nothing moves, so the frame rate drops to save power.
+std::atomic_bool g_mobileGamePaused{false};
 // Launcher "vibrate on button press" setting, read by the touch feedback hook.
 std::atomic_bool g_touchHapticsEnabled{true};
 std::atomic_uint g_mobileHotbarGroup{0};
@@ -202,8 +204,12 @@ void setMobileGameplayActive(bool active) {
   g_mobileGameplayActive.store(active, std::memory_order_relaxed);
   if (!active) {
     g_mobileInterfaceObstructed.store(false, std::memory_order_relaxed);
+    g_mobileGamePaused.store(false, std::memory_order_relaxed);
     g_mobileHudVisibilityRequest.store(0, std::memory_order_relaxed);
   }
+}
+void setMobileGamePaused(bool paused) {
+  g_mobileGamePaused.store(paused, std::memory_order_relaxed);
 }
 void setMobileInterfaceState(bool obstructed, unsigned hotbarGroup, bool facingLeft) {
   g_mobileInterfaceObstructed.store(obstructed, std::memory_order_relaxed);
@@ -911,6 +917,14 @@ private:
 #endif
 
 #ifdef STAR_SYSTEM_ANDROID
+    // The renderer never uses depth or stencil testing (2D, painter's order),
+    // but SDL asks EGL for a 16-bit depth buffer by default: a full-screen
+    // buffer the GPU would clear and carry every frame for nothing.
+    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);
+    SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 0);
+#endif
+
+#ifdef STAR_SYSTEM_ANDROID
     // Keep Android window mode stable to avoid Surface/VSync receiver races
     // observed during dynamic inset / resize transitions.
     Uint64 windowFlags = SDL_WINDOW_OPENGL | SDL_WINDOW_HIGH_PIXEL_DENSITY;
@@ -929,6 +943,14 @@ private:
 #endif
 
     m_window = SDL_CreateWindow("OpenStarbound", windowWidth, windowHeight, windowFlags);
+#ifdef STAR_SYSTEM_ANDROID
+    if (!m_window) {
+      // A driver with no depth-less EGL config: fall back to SDL's default.
+      androidLogInfo("setupWindowAndRenderer: no window without depth buffer (%s), retrying with default", SDL_GetError());
+      SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 16);
+      m_window = SDL_CreateWindow("OpenStarbound", windowWidth, windowHeight, windowFlags);
+    }
+#endif
     if (!m_window)
       throw ApplicationException::format("Could not create SDL window: {}", SDL_GetError());
 
@@ -1400,6 +1422,8 @@ private:
 #endif
     m_perfThermalGovernor = config.queryBool("performance.thermalGovernor", true);
     m_perfVsyncPacing = config.queryBool("performance.vsyncPacing", true);
+    m_perfInstrumentation = config.queryBool("performance.instrumentation", false);
+    setPerfInstrumentation(m_perfInstrumentation);
     m_touchTargetAssist = config.queryBool("touchUi.targetAssist", true);
     m_touchHaptics = config.queryBool("touchUi.haptics", true);
     m_perfAssetCacheMB = std::max(0, (int)config.queryInt("performance.assetCacheMB", defaultAssetCacheMB()));
@@ -3134,6 +3158,19 @@ private:
       ImGui::TextDisabled("%s", launcherText("uiSettings.vsyncPacingHint",
           "Smoother motion. Turn off if the game stutters or crashes on your device.").utf8Ptr());
     }
+    // Performance logging ([perf-*] lines in starbound.log: frame phases,
+    // per-pane costs, GL call volume and GPU time). Off by default: the
+    // timing itself costs a little on every frame.
+    {
+      bool instrumentation = m_perfInstrumentation;
+      if (ImGui::Checkbox(launcherText("uiSettings.perfInstrumentation", "Performance logging").utf8Ptr(), &instrumentation)) {
+        m_perfInstrumentation = instrumentation;
+        setPerfInstrumentation(instrumentation);
+        persistLauncherState(state);
+      }
+      ImGui::TextDisabled("%s", launcherText("uiSettings.perfInstrumentationHint",
+          "Writes frame timings to the log for diagnosing slowdowns. Leave off while playing.").utf8Ptr());
+    }
     // Touch assistance for the game's own windows, which were drawn for a
     // mouse: taps near a button press it, and presses can vibrate.
     {
@@ -4244,6 +4281,7 @@ private:
         {"frameRateCap", m_perfFpsCap},
         {"thermalGovernor", m_perfThermalGovernor},
         {"vsyncPacing", m_perfVsyncPacing},
+        {"instrumentation", m_perfInstrumentation},
         {"assetCacheMB", m_perfAssetCacheMB},
         {"smallTextureAtlas", m_perfSmallTextureAtlas}
       }},
@@ -4604,6 +4642,14 @@ private:
     if (m_thermalFpsLimit > 0 && (frameCap <= 0.0f || frameCap > (float)m_thermalFpsLimit))
       frameCap = (float)m_thermalFpsLimit;
 #endif
+    // The display mode follows the gameplay cap, not the pause cap below:
+    // switching the panel's refresh rate on every pause can flicker.
+    float displayFrameCap = frameCap;
+    // Pause menu: the world is frozen and the menu is static, so render at
+    // most 30 fps (vsync pacing then uses a longer swap interval).
+    constexpr float PausedFrameCap = 30.0f;
+    if (g_mobileGamePaused.load(std::memory_order_relaxed) && (frameCap <= 0.0f || frameCap > PausedFrameCap))
+      frameCap = PausedFrameCap;
     if (m_maxFrameRate != frameCap) {
       m_maxFrameRate = frameCap;
       if (m_maxFrameRate > 0.0f)
@@ -4611,7 +4657,7 @@ private:
     }
 #ifdef STAR_SYSTEM_ANDROID
     // Put the panel in the mode matching the cap (only changes reach Java).
-    AndroidPerformance::requestDisplayFrameRate(m_maxFrameRate);
+    AndroidPerformance::requestDisplayFrameRate(displayFrameCap);
 #endif
   }
 
@@ -5699,9 +5745,19 @@ private:
     // Re-query safe-area insets every time (they change on rotation).
     {
 #ifdef STAR_SYSTEM_ANDROID
-      unsigned saTop = 0, saLeft = 0, saBottom = 0, saRight = 0;
-      AndroidFileAccessBridge::getSafeAreaInsets(&saTop, &saLeft, &saBottom, &saRight);
-      SafeAreaInsets newSA{saTop, saLeft, saBottom, saRight};
+      // A JNI round trip (and garbage on the Java side) per frame otherwise.
+      // Insets only change with the window (rotation, cutout mode), so query
+      // when the size changed and otherwise at most once a second.
+      double insetNow = Time::monotonicTime();
+      bool queryInsets = sizeChanged || insetNow >= m_nextSafeAreaQuery;
+      SafeAreaInsets newSA = m_lastQueriedSafeArea;
+      if (queryInsets) {
+        m_nextSafeAreaQuery = insetNow + 1.0;
+        unsigned saTop = 0, saLeft = 0, saBottom = 0, saRight = 0;
+        AndroidFileAccessBridge::getSafeAreaInsets(&saTop, &saLeft, &saBottom, &saRight);
+        newSA = SafeAreaInsets{saTop, saLeft, saBottom, saRight};
+        m_lastQueriedSafeArea = newSA;
+      }
 #else
       float saTop = 0, saLeft = 0, saBottom = 0, saRight = 0;
       StarIosBridge_getSafeAreaInsets(&saTop, &saLeft, &saBottom, &saRight);
@@ -5915,6 +5971,10 @@ private:
   // pixel-space render canvas. 1.0 on non-HiDPI displays.
   Vec2F m_windowPointToPixel = {1.0f, 1.0f};
   SafeAreaInsets m_safeArea;
+#ifdef STAR_SYSTEM_ANDROID
+  SafeAreaInsets m_lastQueriedSafeArea;
+  double m_nextSafeAreaQuery = 0.0;
+#endif
   bool m_vsync = true;
   bool m_cursorVisible = true;
   bool m_cursorHardware = false;
@@ -5962,6 +6022,7 @@ private:
   // Android: adaptive thermal governor and display-synced pacing toggles.
   bool m_perfThermalGovernor = true;
   bool m_perfVsyncPacing = true;
+  bool m_perfInstrumentation = false;
   // Touch assistance for in-game windows (see PaneManager::touchResolvedEvent).
   bool m_touchTargetAssist = true;
   bool m_touchHaptics = true;

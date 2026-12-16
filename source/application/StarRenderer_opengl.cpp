@@ -15,7 +15,7 @@ namespace Star {
 
 size_t const MultiTextureCount = 4;
 
-#ifdef STAR_SYSTEM_SWITCH
+#if defined(STAR_SYSTEM_SWITCH) || defined(STAR_SYSTEM_ANDROID)
 // Per-frame GL call volume counters ([perf-gl]); translated/mobile drivers pay
 // a fixed cost per GL call, so call count is the metric that matters.
 std::atomic<int64_t> g_glDrawCalls{0}, g_glTextureBinds{0};
@@ -364,7 +364,7 @@ OpenGlRenderer::GlFrameBuffer::GlFrameBuffer(Json const& fbConfig) : config(fbCo
   texture->textureAddressing = TextureAddressing::Clamp;
   texture->textureSize = {0, 0};
   glGenTextures(1, &texture->textureId);
-#ifdef STAR_SYSTEM_SWITCH
+#if defined(STAR_SYSTEM_SWITCH) || defined(STAR_SYSTEM_ANDROID)
   g_glTextureNews.fetch_add(1, std::memory_order_relaxed);
 #endif
   if (texture->textureId == 0)
@@ -1227,18 +1227,23 @@ void OpenGlRenderer::setScreenViewportSize(Vec2U viewportSize) {
 }
 
 void OpenGlRenderer::startFrame() {
-#ifdef STAR_SYSTEM_SWITCH
+#if defined(STAR_SYSTEM_SWITCH) || defined(STAR_SYSTEM_ANDROID)
   // GPU frame-time attribution: an EXT_disjoint_timer_query spanning
   // startFrame..finishFrame. CPU-side laps cannot distinguish "GPU is busy"
   // from vsync/present echo in the pacing-fence wait; this can.
-  if (m_gpuTimerState == 0) {
+#ifdef STAR_SYSTEM_ANDROID
+  bool const gpuTiming = perfInstrumentation();
+#else
+  bool const gpuTiming = true;
+#endif
+  if (gpuTiming && m_gpuTimerState == 0) {
     auto exts = (char const*)glGetString(GL_EXTENSIONS);
     m_gpuTimerState = (exts && strstr(exts, "GL_EXT_disjoint_timer_query")) ? 1 : -1;
     if (m_gpuTimerState == 1)
       glGenQueries(3, m_gpuTimerQueries);
     Logger::info("[perf-gl] GPU timer queries {}", m_gpuTimerState == 1 ? "enabled" : "unsupported");
   }
-  if (m_gpuTimerState == 1) {
+  if (gpuTiming && m_gpuTimerState == 1) {
     if (m_gpuTimerPending[m_gpuTimerIndex]) {
       GLuint available = 0;
       glGetQueryObjectuiv(m_gpuTimerQueries[m_gpuTimerIndex], GL_QUERY_RESULT_AVAILABLE, &available);
@@ -1305,7 +1310,7 @@ void OpenGlRenderer::skipNextScreenClear() {
 
 void OpenGlRenderer::finishFrame() {
   flushImmediatePrimitives();
-#ifdef STAR_SYSTEM_SWITCH
+#if defined(STAR_SYSTEM_SWITCH) || defined(STAR_SYSTEM_ANDROID)
   if (m_gpuTimerBegun) {
     glEndQuery(GL_TIME_ELAPSED_EXT);
     m_gpuTimerPending[m_gpuTimerIndex] = true;
@@ -1351,10 +1356,21 @@ void OpenGlRenderer::finishFrame() {
   }
 #endif
 
-#ifdef STAR_SYSTEM_SWITCH
+#if defined(STAR_SYSTEM_SWITCH) || defined(STAR_SYSTEM_ANDROID)
   {
     static int64_t s_glFrames = 0;
-    if (++s_glFrames >= 150) {
+#ifdef STAR_SYSTEM_ANDROID
+    bool const glLog = perfInstrumentation();
+#else
+    bool const glLog = true;
+#endif
+    if (++s_glFrames >= 150 && !glLog) {
+      // Instrumentation off: just keep the counters from growing unbounded.
+      g_glDrawCalls = 0; g_glTextureBinds = 0; g_glBufferReuses = 0; g_glBufferReallocs = 0;
+      g_glTextureNews = 0; g_glTextureDels = 0; g_glBufferUploadBytes = 0; g_glTexUploadBytes = 0;
+      g_glGpuNs = 0; g_glGpuSamples = 0;
+      s_glFrames = 0;
+    } else if (s_glFrames >= 150) {
       int64_t gpuSamples = std::max<int64_t>(g_glGpuSamples.load(), 1);
       Logger::info("[perf-gl] draws={}/f texBinds={}/f vbReuse={}/f vbRealloc={}/f texNew={} texDel={} vbUpKB={}/f texUpKB={}/f gpu={:.1f}ms",
           g_glDrawCalls.load() / s_glFrames, g_glTextureBinds.load() / s_glFrames,
@@ -1497,7 +1513,7 @@ OpenGlRenderer::GlTextureAtlasSet::~GlTextureAtlasSet() {
 GLuint OpenGlRenderer::GlTextureAtlasSet::createAtlasTexture(Vec2U const& size, PixelFormat pixelFormat) {
   GLuint glTextureId;
   glGenTextures(1, &glTextureId);
-#ifdef STAR_SYSTEM_SWITCH
+#if defined(STAR_SYSTEM_SWITCH) || defined(STAR_SYSTEM_ANDROID)
   g_glTextureNews.fetch_add(1, std::memory_order_relaxed);
 #endif
   if (glTextureId == 0)
@@ -1530,7 +1546,7 @@ GLuint OpenGlRenderer::GlTextureAtlasSet::createAtlasTexture(Vec2U const& size, 
 
 void OpenGlRenderer::GlTextureAtlasSet::destroyAtlasTexture(GLuint const& glTexture) {
   glDeleteTextures(1, &glTexture);
-#ifdef STAR_SYSTEM_SWITCH
+#if defined(STAR_SYSTEM_SWITCH) || defined(STAR_SYSTEM_ANDROID)
   g_glTextureDels.fetch_add(1, std::memory_order_relaxed);
 #endif
 
@@ -1595,7 +1611,7 @@ void OpenGlRenderer::GlTextureAtlasSet::copyAtlasPixels(
     throw RendererException("Unsupported texture format in OpenGlRenderer::TextureGroup::copyAtlasPixels");
 
   glTexSubImage2D(GL_TEXTURE_2D, 0, bottomLeft[0], bottomLeft[1], image.width(), image.height(), format, GL_UNSIGNED_BYTE, image.data());
-#ifdef STAR_SYSTEM_SWITCH
+#if defined(STAR_SYSTEM_SWITCH) || defined(STAR_SYSTEM_ANDROID)
   g_glTexUploadBytes.fetch_add((int64_t)image.width() * image.height() * image.bytesPerPixel(), std::memory_order_relaxed);
 #endif
 }
@@ -1670,7 +1686,7 @@ void OpenGlRenderer::GlGroupedTexture::decrementBufferUseCount() {
 OpenGlRenderer::GlLoneTexture::~GlLoneTexture() {
   if (textureId != 0)
     glDeleteTextures(1, &textureId);
-#ifdef STAR_SYSTEM_SWITCH
+#if defined(STAR_SYSTEM_SWITCH) || defined(STAR_SYSTEM_ANDROID)
     g_glTextureDels.fetch_add(1, std::memory_order_relaxed);
 #endif
   memoryAccountAdd(MemoryCategory::TextureAtlas, -(int64_t)textureBytes);
@@ -1821,7 +1837,7 @@ void OpenGlRenderer::GlRenderBuffer::set(List<RenderPrimitive>& primitives) {
       glBindBuffer(GL_ARRAY_BUFFER, vb.vertexBuffer);
       if (vb.byteCapacity >= needed) {
         glBufferSubData(GL_ARRAY_BUFFER, 0, needed, accumulationBuffer.ptr());
-#ifdef STAR_SYSTEM_SWITCH
+#if defined(STAR_SYSTEM_SWITCH) || defined(STAR_SYSTEM_ANDROID)
         g_glBufferReuses.fetch_add(1, std::memory_order_relaxed);
         g_glBufferUploadBytes.fetch_add(needed, std::memory_order_relaxed);
 #endif
@@ -1829,7 +1845,7 @@ void OpenGlRenderer::GlRenderBuffer::set(List<RenderPrimitive>& primitives) {
         vb.byteCapacity = bucketed;
         glBufferData(GL_ARRAY_BUFFER, bucketed, nullptr, GL_STREAM_DRAW);
         glBufferSubData(GL_ARRAY_BUFFER, 0, needed, accumulationBuffer.ptr());
-#ifdef STAR_SYSTEM_SWITCH
+#if defined(STAR_SYSTEM_SWITCH) || defined(STAR_SYSTEM_ANDROID)
         g_glBufferReallocs.fetch_add(1, std::memory_order_relaxed);
         g_glBufferUploadBytes.fetch_add(needed, std::memory_order_relaxed);
 #endif
@@ -2004,7 +2020,7 @@ void OpenGlRenderer::uploadTextureImage(PixelFormat pixelFormat, Vec2U size, uin
   } else {
     glTexImage2D(GL_TEXTURE_2D, 0, internalFormat.value(format), size[0], size[1], 0, format, type, data);
   }
-#ifdef STAR_SYSTEM_SWITCH
+#if defined(STAR_SYSTEM_SWITCH) || defined(STAR_SYSTEM_ANDROID)
   int64_t bpp = (type == GL_FLOAT) ? 4 * (format == GL_RGBA ? 4 : 3) : (format == GL_RGBA ? 4 : 3);
   g_glTexUploadBytes.fetch_add((int64_t)size[0] * size[1] * bpp, std::memory_order_relaxed);
 #endif
@@ -2134,7 +2150,7 @@ auto OpenGlRenderer::createGlTexture(ImageView const& image, TextureAddressing a
   glLoneTexture->textureSize = image.size;
 
   glGenTextures(1, &glLoneTexture->textureId);
-#ifdef STAR_SYSTEM_SWITCH
+#if defined(STAR_SYSTEM_SWITCH) || defined(STAR_SYSTEM_ANDROID)
   g_glTextureNews.fetch_add(1, std::memory_order_relaxed);
 #endif
   if (glLoneTexture->textureId == 0)
@@ -2201,7 +2217,7 @@ void OpenGlRenderer::renderGlBuffer(GlRenderBuffer const& renderBuffer, Mat3F co
     lastSize[i] = Vec2F(-1.0f, -1.0f);
   }
 
-#ifdef STAR_SYSTEM_SWITCH
+#if defined(STAR_SYSTEM_SWITCH) || defined(STAR_SYSTEM_ANDROID)
   extern std::atomic<int64_t> g_glDrawCalls, g_glTextureBinds;
 #endif
 
@@ -2217,7 +2233,7 @@ void OpenGlRenderer::renderGlBuffer(GlRenderBuffer const& renderBuffer, Mat3F co
           glActiveTexture(GL_TEXTURE0 + i);
           glBindTexture(GL_TEXTURE_2D, vb.textures[i].texture);
           lastBound[i] = vb.textures[i].texture;
-#ifdef STAR_SYSTEM_SWITCH
+#if defined(STAR_SYSTEM_SWITCH) || defined(STAR_SYSTEM_ANDROID)
           ++g_glTextureBinds;
 #endif
         }
@@ -2242,7 +2258,7 @@ void OpenGlRenderer::renderGlBuffer(GlRenderBuffer const& renderBuffer, Mat3F co
 #undef APPLY_IF_VALID
 
     glDrawArrays(GL_TRIANGLES, 0, vb.vertexCount);
-#ifdef STAR_SYSTEM_SWITCH
+#if defined(STAR_SYSTEM_SWITCH) || defined(STAR_SYSTEM_ANDROID)
     ++g_glDrawCalls;
 #endif
   }

@@ -295,7 +295,7 @@ private:
 
   bool m_resting;
   int m_restTicks;
-#ifdef STAR_SYSTEM_SWITCH
+#if defined(STAR_SYSTEM_SWITCH) || defined(STAR_PLATFORM_MOBILE)
   // See updateLiquidPercentage / tickMaster: fixed-cost world queries
   // (liquid immersion, region gravity) refreshed every 3rd tick.
   unsigned m_liquidQueryCounter = 0;

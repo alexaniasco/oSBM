@@ -560,7 +560,7 @@ private:
   ClientContextPtr m_clientContext;
   StatisticsPtr m_statistics;
   QuestManagerPtr m_questManager;
-#ifdef STAR_SYSTEM_SWITCH
+#if defined(STAR_SYSTEM_SWITCH) || defined(STAR_PLATFORM_MOBILE)
   uint64_t m_questUpdateCounter = 0;
 #endif
 

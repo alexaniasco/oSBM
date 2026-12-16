@@ -946,7 +946,7 @@ void Player::update(float dt, uint64_t) {
       puLap(s_puControls);
 #endif
 
-#ifdef STAR_SYSTEM_SWITCH
+#if defined(STAR_SYSTEM_SWITCH) || defined(STAR_PLATFORM_MOBILE)
       // Quest scripts poll conditions; every 3rd tick with accumulated dt
       // keeps their timers wall-clock correct at ~100ms polling granularity.
       // Event-driven quest progress (messages) is unaffected.

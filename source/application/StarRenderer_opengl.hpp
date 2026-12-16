@@ -414,7 +414,7 @@ private:
   // renderer teardown/rebuild (return-to-launcher) can't leak stale syncs.
   GLsync m_frameFences[2] = {nullptr, nullptr};
   unsigned m_fenceIndex = 0;
-#ifdef STAR_SYSTEM_SWITCH
+#if defined(STAR_SYSTEM_SWITCH) || defined(STAR_SYSTEM_ANDROID)
   // GPU frame-time attribution via EXT_disjoint_timer_query (see start/
   // finishFrame). Members, not statics, for the same relaunch-safety reason.
   int m_gpuTimerState = 0; // 0 unchecked, 1 supported, -1 unsupported

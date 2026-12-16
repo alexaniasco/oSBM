@@ -1,6 +1,24 @@
 #include "StarLogging.hpp"
 
+#include <atomic>
+
 namespace Star {
+
+namespace {
+#ifdef STAR_PLATFORM_MOBILE
+std::atomic<bool> g_perfInstrumentation{false};
+#else
+std::atomic<bool> g_perfInstrumentation{true};
+#endif
+}
+
+void setPerfInstrumentation(bool enabled) {
+  g_perfInstrumentation.store(enabled, std::memory_order_relaxed);
+}
+
+bool perfInstrumentation() {
+  return g_perfInstrumentation.load(std::memory_order_relaxed);
+}
 
 EnumMap<LogLevel> const LogLevelNames{
   {LogLevel::Debug, "Debug"},

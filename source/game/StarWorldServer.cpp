@@ -796,7 +796,7 @@ void WorldServer::update(float dt) {
     m_needsGlobalBreakCheck = false;
 
   List<EntityId> toRemove;
-#ifdef STAR_SYSTEM_SWITCH
+#if defined(STAR_SYSTEM_SWITCH) || defined(STAR_PLATFORM_MOBILE)
   // Server-side entity tick spreading, self-measured like the client's: when
   // the server tick is over budget (the world would otherwise fall behind
   // realtime and run in slow motion), the passive entity types tick every
@@ -828,7 +828,9 @@ void WorldServer::update(float dt) {
   };
   unsigned farSpread = serverSpread > 1 ? 4 : 1;
   float spreadDt = dt * (float)serverSpread;
+#ifdef STAR_SYSTEM_SWITCH
   static int64_t s_wseType[10] = {};
+#endif
   m_entityMap->updateAllEntitiesConditional([&](EntityPtr const& entity) -> bool {
       float entityDt = dt;
       if (serverSpread > 1) {
@@ -851,9 +853,13 @@ void WorldServer::update(float dt) {
           }
         }
       }
+#ifdef STAR_SYSTEM_SWITCH
       int64_t entStart = Time::monotonicMicroseconds();
+#endif
       entity->update(entityDt, m_currentStep);
+#ifdef STAR_SYSTEM_SWITCH
       s_wseType[std::min<size_t>((size_t)entity->entityType(), 9)] += Time::monotonicMicroseconds() - entStart;
+#endif
 
       if (auto tileEntity = as<TileEntity>(entity)) {
         // Only do break checks on objects if all sectors the object touches
@@ -866,7 +872,9 @@ void WorldServer::update(float dt) {
 
       if (entity->shouldDestroy() && entity->entityMode() == EntityMode::Master)
         toRemove.append(entity->entityId());
+#ifdef STAR_SYSTEM_SWITCH
       ++s_wsuEntityCount;
+#endif
       return true;
     }, [](EntityPtr const& a, EntityPtr const& b) {
       return a->entityType() < b->entityType();
@@ -935,7 +943,7 @@ void WorldServer::update(float dt) {
     m_worldStorage->tick(*delta * GlobalTimestep, &m_worldId);
 
   if (auto delta = shouldRunThisStep("worldStorageGenerate")) {
-#ifdef STAR_SYSTEM_SWITCH
+#if defined(STAR_SYSTEM_SWITCH) || defined(STAR_PLATFORM_MOBILE)
     // Bound background pregeneration to a slice of the 16.7ms tick budget:
     // unbounded bursts stall the whole tick for hundreds of ms, freezing
     // every remote entity on the (local) client until updates resume.

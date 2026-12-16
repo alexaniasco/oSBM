@@ -85,7 +85,9 @@ void BaseScriptPane::tick(float dt) {
   // so it is invisible to [perf-pmu] and exempt from PaneManager's under-load
   // update throttle. Measured here per pane title to attribute nav/star-map
   // cost (issue #39).
-  {
+  if (!perfInstrumentation()) {
+    m_script.update(m_script.updateDt(dt));
+  } else {
     static int64_t s_sptTicks = 0;
     static StringMap<int64_t> s_sptUs;
     int64_t start = Time::monotonicMicroseconds();

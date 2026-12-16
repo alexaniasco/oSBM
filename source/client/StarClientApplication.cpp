@@ -73,6 +73,7 @@ void setMobileStartupStatus(String const& status);
 void setMobileGameplayActive(bool active);
 int takeMobileHudVisibilityRequest();
 void setMobileInterfaceState(bool obstructed, unsigned hotbarGroup, bool facingLeft);
+void setMobileGamePaused(bool paused);
 #endif
 
 #if defined(STAR_PLATFORM_MOBILE) && !defined(STAR_SYSTEM_SWITCH)
@@ -2221,6 +2222,7 @@ void ClientApplication::updateRunning(float dt) {
     if (int visibility = takeMobileHudVisibilityRequest())
       m_mainInterface->setHudVisible(visibility > 0);
     setMobileInterfaceState(m_mainInterface->windowsOpen() || m_mainInterface->escapeDialogOpen(), m_player->inventory()->customBarGroup(), m_player->facingDirection() == Direction::Left);
+    setMobileGamePaused(m_mainInterface->escapeDialogOpen());
 #endif
     bool inputActive = m_mainInterface->textInputActive();
 #ifdef STAR_SYSTEM_SWITCH
@@ -2254,7 +2256,7 @@ void ClientApplication::updateRunning(float dt) {
     // straight from a pulled starbound.log (nav-lag investigation, issue #39).
     {
       static uint64_t s_fpsLogTick = 0;
-      if (++s_fpsLogTick % 300 == 0 && m_mainInterface) {
+      if (++s_fpsLogTick % 300 == 0 && m_mainInterface && perfInstrumentation()) {
         bool windowPaneOpen = false;
         if (auto* pm = m_mainInterface->paneManager())
           windowPaneOpen = (bool)pm->topPane({PaneLayer::Window});

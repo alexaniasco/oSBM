@@ -303,3 +303,5 @@ touchAction.visibility=Cycle controls visibility
 modManager.osbmTweaks=oSBM: Mobile HUD (bundled)
 modManager.osbmTweaksHint=Larger mobile HUD and quick menu. Enabled by default; changes apply next launch. Touch artwork remains available when disabled.
 touchAction.bodyTech=Dash / body tech
+uiSettings.perfInstrumentation=Performance logging
+uiSettings.perfInstrumentationHint=Writes frame timings to the log for diagnosing slowdowns. Leave off while playing.

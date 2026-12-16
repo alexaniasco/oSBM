@@ -470,6 +470,7 @@ void PaneManager::render() {
   // investigation (issue #39) needs this in pulled iOS/Android/desktop logs.
   static int64_t s_pmFrames = 0, s_pmReplayUs = 0;
   static StringMap<int64_t> s_pmFreshUs;
+  bool const perfRender = perfInstrumentation();
 #endif
   for (auto const& layerPair : reverseIterate(m_displayedPanes)) {
     for (auto const& panePair : reverseIterate(layerPair.second)) {
@@ -508,7 +509,7 @@ void PaneManager::render() {
         panePair.first->setDrawingOffset(calculatePaneOffset(panePair.first));
         bool replayed = false;
 #ifdef STAR_PLATFORM_MOBILE
-        int64_t paneStart = Time::monotonicMicroseconds();
+        int64_t paneStart = perfRender ? Time::monotonicMicroseconds() : 0;
 #endif
         if (underLoad || m_forceReplay) {
           Pane* paneKey = panePair.first.get();
@@ -528,17 +529,19 @@ void PaneManager::render() {
           panePair.first->render(RectI(Vec2I(), windowSize()));
         }
 #ifdef STAR_PLATFORM_MOBILE
-        int64_t paneUs = Time::monotonicMicroseconds() - paneStart;
-        if (replayed)
-          s_pmReplayUs += paneUs;
-        else
-          s_pmFreshUs[panePair.first->title().empty() ? String(typeid(*panePair.first).name()) : panePair.first->title()] += paneUs;
+        if (perfRender) {
+          int64_t paneUs = Time::monotonicMicroseconds() - paneStart;
+          if (replayed)
+            s_pmReplayUs += paneUs;
+          else
+            s_pmFreshUs[panePair.first->title().empty() ? String(typeid(*panePair.first).name()) : panePair.first->title()] += paneUs;
+        }
 #endif
       }
     }
   }
 #ifdef STAR_PLATFORM_MOBILE
-  if (++s_pmFrames >= 150) {
+  if (perfRender && ++s_pmFrames >= 150) {
     String breakdown;
     for (auto const& p : s_pmFreshUs)
       breakdown += strf(" {}={}us", p.first, p.second / s_pmFrames);
@@ -607,16 +610,21 @@ void PaneManager::update(float dt) {
     // whole canvas, so this line is where that cost shows up.
     static int64_t s_pmuFrames = 0;
     static StringMap<int64_t> s_pmuUs;
+    bool const perfUpdate = perfInstrumentation();
 #endif
     for (auto const& layerPair : reverseIterate(m_displayedPanes)) {
       for (auto const& panePair : reverseIterate(layerPair.second)) {
         panePair.first->tick(dt);
         if (runUpdates && panePair.first->active()) {
 #ifdef STAR_PLATFORM_MOBILE
-          int64_t updStart = Time::monotonicMicroseconds();
-          panePair.first->update(m_pendingUpdateDt);
-          s_pmuUs[panePair.first->title().empty() ? String(typeid(*panePair.first).name()) : panePair.first->title()] +=
-              Time::monotonicMicroseconds() - updStart;
+          if (perfUpdate) {
+            int64_t updStart = Time::monotonicMicroseconds();
+            panePair.first->update(m_pendingUpdateDt);
+            s_pmuUs[panePair.first->title().empty() ? String(typeid(*panePair.first).name()) : panePair.first->title()] +=
+                Time::monotonicMicroseconds() - updStart;
+          } else {
+            panePair.first->update(m_pendingUpdateDt);
+          }
 #else
           panePair.first->update(m_pendingUpdateDt);
 #endif
@@ -626,7 +634,7 @@ void PaneManager::update(float dt) {
     if (runUpdates)
       m_pendingUpdateDt = 0.0f;
 #ifdef STAR_PLATFORM_MOBILE
-    if (++s_pmuFrames >= 150) {
+    if (perfUpdate && ++s_pmuFrames >= 150) {
       if (!s_pmuUs.empty()) {
         String breakdown;
         for (auto const& p : s_pmuUs)

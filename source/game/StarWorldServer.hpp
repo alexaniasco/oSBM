@@ -430,7 +430,7 @@ private:
   WorldGeometry m_geometry;
   double m_currentTime;
   uint64_t m_currentStep;
-#ifdef STAR_SYSTEM_SWITCH
+#if defined(STAR_SYSTEM_SWITCH) || defined(STAR_PLATFORM_MOBILE)
   // Wall time of the previous update() call, for the self-measured
   // entity-tick-spreading load heuristic.
   int64_t m_lastUpdateTimeUs = 0;
