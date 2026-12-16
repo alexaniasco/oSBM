@@ -198,6 +198,9 @@ private:
   bool overlayClick(Vec2F const& mousePos, MouseButton mouseButton);
   bool handleActionWheelEvent(ActionWheelEvent const& event);
   bool handleDirectionalAimEvent(DirectionalAimEvent const& event);
+  // Places the directional-aim cursor at its offset from the player as the
+  // player is drawn this frame.
+  void placeDirectionalAimCursor(Vec2F anchorWorldPosition);
   List<ActionWheelItem> actionWheelItems() const;
   List<ActionWheelItem> inventoryWheelItems() const;
   List<ActionWheelItem> activeActionWheelItems() const;
@@ -297,6 +300,8 @@ private:
   Maybe<size_t> m_actionWheelSelection;
   Vec2F m_actionWheelDirection;
   bool m_mobileDirectionalAimActive = false;
+  // Screen-space offset of the directional-aim cursor from the player.
+  Vec2F m_mobileDirectionalAimOffset;
 
   String m_lastCommand;
 

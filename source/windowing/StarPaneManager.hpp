@@ -96,6 +96,9 @@ public:
   // Incremented whenever a pane is displayed or dismissed; lets the retained
   // HUD overlay detect that its captured frame no longer matches the pane set.
   uint64_t displayedPanesVersion() const;
+  // True while a window is open on a device that could not hold ~55fps with
+  // it (see render()): the HUD bars use the same alternate-frame replay.
+  bool windowReplayActive() const;
 
 private:
   struct UiNavigationCandidate {
@@ -151,6 +154,10 @@ private:
   bool m_forceReplay = false;
   uint64_t m_displayedPanesVersion = 0;
   int64_t m_lastRenderTimeUs = 0;
+  // Smoothed frame interval, and whether windows are being drawn with
+  // alternate-frame replay (latched until every window closes).
+  float m_frameGapAvgUs = 0.0f;
+  bool m_windowReplay = false;
 
   // Under-load pane update() throttle state (see update()).
   int64_t m_lastUpdateTimeUs = 0;

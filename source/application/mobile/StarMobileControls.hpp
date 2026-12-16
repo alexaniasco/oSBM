@@ -190,7 +190,9 @@ String perfCounterModeName(PerformanceCounterMode mode);
 PerformanceCounterMode perfCounterModeFromName(String const& name, PerformanceCounterMode def = PerformanceCounterMode::Fps);
 // Bumped when the revamped default arrangement changes; saved revamped
 // layouts from an older version are replaced by the new defaults.
-constexpr unsigned RevampedTouchLayoutVersion = 3;
+constexpr unsigned RevampedTouchLayoutVersion = 4;
+constexpr float MinTouchElementSize = 0.45f;
+constexpr float MaxTouchElementSize = 3.0f;
 // Revamped sprite buttons, as fractions of the element radius: the drawn
 // round backdrop and the (slightly larger) round touch area.
 constexpr float RevampedButtonDiscRadius = 0.80f;

@@ -17,10 +17,10 @@ namespace Star {
 // to 1 (largest) between two scales derived from the canvas:
 //
 //   largest  - the scale at which the canvas's short side is
-//              MobileInterfaceFitHeight interface pixels, so the tallest
-//              stock panes still fit on screen (character creation's
-//              background is 346 pixels tall, the ship cockpit's 343; modded
-//              panes can be taller and need a smaller size);
+//              MobileInterfaceFitHeight interface pixels. Windows taller
+//              than that (character creation's background is 346 pixels
+//              tall, the ship cockpit's 343) are shrunk to fit by the pane
+//              manager, so this no longer has to leave room for them;
 //   smallest - the scale at which the short side is
 //              MobileInterfaceSmallestHeight interface pixels.
 //
@@ -29,11 +29,12 @@ namespace Star {
 // Positions are spaced geometrically so every step changes the size by the
 // same proportion.
 //
-// MobileInterfaceDefaultHeight is the size Android drew before the slider
-// existed (and the old cap on every setting); untouched settings keep it.
+// MobileInterfaceDefaultHeight is the size untouched settings draw at on
+// Android: large enough to read comfortably on a phone held at arm's length
+// (500, the size before the slider existed, read as too small).
 
-constexpr float MobileInterfaceFitHeight = 360.0f;
-constexpr float MobileInterfaceDefaultHeight = 500.0f;
+constexpr float MobileInterfaceFitHeight = 300.0f;
+constexpr float MobileInterfaceDefaultHeight = 400.0f;
 constexpr float MobileInterfaceSmallestHeight = 1000.0f;
 constexpr unsigned MobileInterfaceSizeSteps = 15;
 

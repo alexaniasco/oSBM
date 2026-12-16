@@ -386,6 +386,10 @@ uint64_t PaneManager::displayedPanesVersion() const {
   return m_displayedPanesVersion;
 }
 
+bool PaneManager::windowReplayActive() const {
+  return m_windowReplay;
+}
+
 bool PaneManager::allDisplayedReplayable() const {
   for (auto const& layerPair : m_displayedPanes) {
     for (auto const& panePair : layerPair.second) {
@@ -418,6 +422,24 @@ void PaneManager::render() {
   bool underLoad = gapUs > 50000;
   int64_t replayInterval = gapUs > 75000 ? 4 : 3;
   m_lastRenderTimeUs = nowUs;
+  // Windows (inventory, crafting, containers) are immediate-mode widget trees
+  // costing several milliseconds a frame each, so a phone that holds the
+  // panel rate in the world can fall below it as soon as one opens. Once the
+  // smoothed frame interval with a window open passes 18ms (~55fps), render
+  // each pane fresh every other frame and replay that recording in between:
+  // one frame (~17ms) of UI staleness, unnoticeable, for roughly half the
+  // pane cost. Latched until every window closes, so the rate does not
+  // oscillate as the replay engages and disengages.
+  if (gapUs > 0 && gapUs < 250000)
+    m_frameGapAvgUs += ((float)gapUs - m_frameGapAvgUs) / 16.0f;
+  if (!topPane({PaneLayer::Window, PaneLayer::ModalWindow}))
+    m_windowReplay = false;
+  else if (m_frameGapAvgUs > 18000.0f)
+    m_windowReplay = true;
+  if (m_windowReplay && !underLoad) {
+    underLoad = true;
+    replayInterval = 2;
+  }
   // Periodic sweep so recordings for dismissed panes don't accumulate. Never
   // on a force-replay frame: the caller was promised every displayed pane
   // can replay, and clearing here would force a fresh render mid-frame.

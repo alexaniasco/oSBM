@@ -5,14 +5,13 @@
 using namespace Star;
 
 TEST(MobileInterfaceScale, RangeFollowsCanvasShortSide) {
-  // A 1080 pixel tall phone: largest shows 360 interface pixels (the tallest
-  // stock panes fit), smallest shows 1000.
+  // A 1080 pixel tall phone: largest shows 300 interface pixels, smallest
+  // shows 1000, and untouched settings show 400.
   auto phone = mobileInterfaceScaleRange({2340, 1080});
-  EXPECT_FLOAT_EQ(3.0f, phone.largest);
+  EXPECT_FLOAT_EQ(3.6f, phone.largest);
   EXPECT_FLOAT_EQ(1.08f, phone.smallest);
-  // Larger than the old cap of 500 interface pixels, which is now the default.
   EXPECT_GT(phone.largest, mobileInterfaceDefaultScale({2340, 1080}));
-  EXPECT_FLOAT_EQ(2.16f, mobileInterfaceDefaultScale({2340, 1080}));
+  EXPECT_FLOAT_EQ(2.7f, mobileInterfaceDefaultScale({2340, 1080}));
 
   // Portrait or landscape gives the same range.
   auto portrait = mobileInterfaceScaleRange({1080, 2340});
@@ -21,15 +20,15 @@ TEST(MobileInterfaceScale, RangeFollowsCanvasShortSide) {
 
   // A tablet gets a proportionally larger range.
   auto tablet = mobileInterfaceScaleRange({2560, 1600});
-  EXPECT_NEAR(4.4444f, tablet.largest, 1e-3f);
+  EXPECT_NEAR(5.3333f, tablet.largest, 1e-3f);
   EXPECT_FLOAT_EQ(1.6f, tablet.smallest);
 
   // Never below 1, so a lowered resolution narrows or collapses the range
   // rather than shrinking pixel art.
   auto low = mobileInterfaceScaleRange({832, 384});
-  EXPECT_NEAR(1.0667f, low.largest, 1e-3f);
+  EXPECT_NEAR(1.28f, low.largest, 1e-3f);
   EXPECT_FLOAT_EQ(1.0f, low.smallest);
-  auto lowest = mobileInterfaceScaleRange({480, 320});
+  auto lowest = mobileInterfaceScaleRange({450, 300});
   EXPECT_FLOAT_EQ(1.0f, lowest.largest);
   EXPECT_FLOAT_EQ(1.0f, lowest.smallest);
 }
@@ -94,6 +93,6 @@ TEST(MobileInterfaceScale, OldSettingsKeepTheirSize) {
   EXPECT_FLOAT_EQ(0.0f, mobileInterfaceSize(canvas, {}, 1.0f, androidAuto, androidAuto));
 
   // A collapsed range has one size.
-  EXPECT_FLOAT_EQ(1.0f, mobileInterfaceSize({480, 320}, {}, 2.25f, 1.0f, 1.0f));
-  EXPECT_FLOAT_EQ(1.0f, mobileInterfaceScale({480, 320}, 0.0f));
+  EXPECT_FLOAT_EQ(1.0f, mobileInterfaceSize({450, 300}, {}, 2.25f, 1.0f, 1.0f));
+  EXPECT_FLOAT_EQ(1.0f, mobileInterfaceScale({450, 300}, 0.0f));
 }
