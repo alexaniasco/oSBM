@@ -139,7 +139,7 @@ void PaneManager::fitPaneToWindow(PanePtr const& pane) {
   // whole screen in interface units.
   Vec2F window(windowSize());
   float oldScale = pane->renderScale();
-  float newScale = mobileWindowFitScale(window, Vec2F(pane->size()), m_context->interfaceScale());
+  float newScale = mobileWindowFitScale(window, Vec2F(pane->size()), m_context->interfaceScale(), MobileWindowPreferredScale);
   bool freeFloating = pane->anchor() == PaneAnchor::None;
   if (newScale != oldScale) {
     // Positions are in the pane's own (render-scaled) units; keep the pane's

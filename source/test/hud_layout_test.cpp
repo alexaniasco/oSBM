@@ -90,3 +90,16 @@ TEST(HudLayoutTest, WindowFitScalePrefersWholeScreenPixelsWhenCheap) {
   // At 10x the aligned scale (8 screen pixels per art pixel) is close enough.
   EXPECT_NEAR(0.8f, mobileWindowFitScale(Vec2F(330, 330), Vec2F(400, 400), 10.0f), 0.0001f);
 }
+
+TEST(HudLayoutTest, WindowFitScaleEnlargesPanesThatHaveRoom) {
+  Vec2F phone(889, 400); // 1920x864 canvas at 2.16x
+  // An inventory-sized pane is drawn at the preferred scale...
+  EXPECT_EQ(MobileWindowPreferredScale, mobileWindowFitScale(phone, Vec2F(270, 300), 2.16f, MobileWindowPreferredScale));
+  // ...a taller one only as large as still fits...
+  float scale = mobileWindowFitScale(phone, Vec2F(300, 346), 2.16f, MobileWindowPreferredScale);
+  EXPECT_GT(scale, 1.0f);
+  EXPECT_LT(scale, MobileWindowPreferredScale);
+  EXPECT_LE(346.0f * scale, 400.0f);
+  // ...and one that does not fit at 1 still shrinks.
+  EXPECT_LT(mobileWindowFitScale(phone, Vec2F(300, 450), 2.16f, MobileWindowPreferredScale), 1.0f);
+}

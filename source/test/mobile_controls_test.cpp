@@ -420,6 +420,25 @@ TEST(MobileControls, SpriteButtonCornersTakePriorityOverSticks) {
   }));
 }
 
+TEST(MobileControls, OverlappingRoundButtonsPickTheNearest) {
+  TouchDriver d;
+  MobileTouchElement first;
+  first.id = "first"; first.position = {0.50f, 0.5f}; first.action = keyAction(Key::Space);
+  MobileTouchElement second;
+  second.id = "second"; second.position = {0.54f, 0.5f}; second.action = keyAction(Key::E);
+  d.adapter.setElements({first, second});
+  // Within both touch circles, but closer to the second button.
+  auto events = d.finger(SDL_EVENT_FINGER_DOWN, 1, 0.53f);
+  EXPECT_TRUE(events.any([](auto const& e) {
+    auto key = e.template ptr<KeyDownEvent>();
+    return key && key->key == Key::E;
+  }));
+  EXPECT_FALSE(events.any([](auto const& e) {
+    auto key = e.template ptr<KeyDownEvent>();
+    return key && key->key == Key::Space;
+  }));
+}
+
 TEST(MobileControls, VisibilityCycleReleasesAttacksAndRetainsRestoreButton) {
   TouchDriver d;
   MobileTouchConfig config;
