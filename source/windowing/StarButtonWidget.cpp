@@ -222,6 +222,10 @@ bool ButtonWidget::isPressed() const {
   return m_pressed;
 }
 
+bool ButtonWidget::isDisabled() const {
+  return m_disabled;
+}
+
 void ButtonWidget::setPressed(bool pressed) {
   if (m_pressed != pressed) {
     // Button action is triggered when the button is released after being pressed

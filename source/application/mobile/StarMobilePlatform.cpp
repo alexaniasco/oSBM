@@ -182,10 +182,18 @@ extern float ServerGlobalTimestep;
 // World zoom multiplier matching the thermal render-canvas scale.
 extern float RenderZoomMultiplier;
 
+// How far, in millimetres on the screen, a tap may land from an in-game
+// button and still press it. Android's minimum touch target is 48dp (about
+// 7.6mm across); the game's close buttons are about 2mm, so this reach
+// gives them roughly that effective size.
+constexpr float TouchTargetRadiusMm = 3.0f;
+
 // Written by the client state machine, sampled by the host before input.
 // Keeping this at the app boundary avoids a game-layer dependency here.
 std::atomic_bool g_mobileGameplayActive{false};
 std::atomic_bool g_mobileInterfaceObstructed{false};
+// Launcher "vibrate on button press" setting, read by the touch feedback hook.
+std::atomic_bool g_touchHapticsEnabled{true};
 std::atomic_uint g_mobileHotbarGroup{0};
 std::atomic_bool g_mobileFacingLeft{false};
 std::atomic_int g_mobileHudVisibilityRequest{0};
@@ -1382,6 +1390,8 @@ private:
 #endif
     m_perfThermalGovernor = config.queryBool("performance.thermalGovernor", true);
     m_perfVsyncPacing = config.queryBool("performance.vsyncPacing", true);
+    m_touchTargetAssist = config.queryBool("touchUi.targetAssist", true);
+    m_touchHaptics = config.queryBool("touchUi.haptics", true);
     m_perfAssetCacheMB = std::max(0, (int)config.queryInt("performance.assetCacheMB", defaultAssetCacheMB()));
     if (int cap = maxAssetCacheMB())
       m_perfAssetCacheMB = std::min(m_perfAssetCacheMB, cap);
@@ -3114,6 +3124,22 @@ private:
       ImGui::TextDisabled("%s", launcherText("uiSettings.vsyncPacingHint",
           "Smoother motion. Turn off if the game stutters or crashes on your device.").utf8Ptr());
     }
+    // Touch assistance for the game's own windows, which were drawn for a
+    // mouse: taps near a button press it, and presses can vibrate.
+    {
+      bool assist = m_touchTargetAssist;
+      if (ImGui::Checkbox(launcherText("uiSettings.touchTargetAssist", "Touch assist for buttons").utf8Ptr(), &assist)) {
+        m_touchTargetAssist = assist;
+        persistLauncherState(state);
+      }
+      ImGui::TextDisabled("%s", launcherText("uiSettings.touchTargetAssistHint",
+          "A tap close to a button or a window's close X presses it, even if the finger misses it slightly.").utf8Ptr());
+      bool haptics = m_touchHaptics;
+      if (ImGui::Checkbox(launcherText("uiSettings.touchHaptics", "Vibrate on button press").utf8Ptr(), &haptics)) {
+        m_touchHaptics = haptics;
+        persistLauncherState(state);
+      }
+    }
 #endif
 
     ImGui::Dummy(ImVec2(0.0f, 8.0f));
@@ -4214,6 +4240,10 @@ private:
       {"display", JsonObject{
         {"fillScreen", m_fullscreenRender}
       }},
+      {"touchUi", JsonObject{
+        {"targetAssist", m_touchTargetAssist},
+        {"haptics", m_touchHaptics}
+      }},
       {"gamepad", JsonObject{
         {"enabled", state.gamepadConfig.enabled},
         {"triggerThreshold", state.gamepadConfig.triggerThreshold},
@@ -4430,6 +4460,14 @@ private:
       renderStartupScreen(getMobileStartupStatus());
       androidLogInfo("startApplication: create touch adapter");
       m_touchAdapter = make_unique<MobileTouchInputAdapter>(&m_windowSize, &m_renderCanvasSize, &m_displayScale, &m_safeArea);
+#ifdef STAR_SYSTEM_ANDROID
+      // Captures no platform state: the handler is process-wide and may
+      // outlive this session, so it reads the setting from a global.
+      setTouchFeedbackHandler([]() {
+        if (g_touchHapticsEnabled.load(std::memory_order_relaxed))
+          AndroidPerformance::touchHaptic();
+      });
+#endif
       m_touchAdapter->setHudVisibilityHandler([](bool visible) {
         g_mobileHudVisibilityRequest.store(visible ? 1 : -1, std::memory_order_relaxed);
       });
@@ -5164,6 +5202,30 @@ private:
 
     SDL_Event event;
     m_touchAdapter->beginFrame();
+
+    // Reach of a finger on the game's windows: TouchTargetRadiusMm on the
+    // physical screen, expressed in the (possibly lower resolution) input
+    // canvas the interface receives coordinates in.
+    {
+      float radius = 0.0f;
+      if (m_touchTargetAssist && m_windowSize[1] > 0) {
+        float dpi = (m_displayScale > 0.0f ? m_displayScale : 2.75f) * 160.0f;
+        float physicalPixels = TouchTargetRadiusMm * dpi / 25.4f;
+        radius = physicalPixels * (float)m_renderCanvasSize[1] / (float)m_windowSize[1];
+      }
+      setTouchTargetRadius(radius);
+      g_touchHapticsEnabled.store(m_touchHaptics, std::memory_order_relaxed);
+    }
+
+#ifdef STAR_SYSTEM_ANDROID
+    // The system back button / edge-swipe back closes the top window in game
+    // (and opens the pause menu when none is open), like Escape on desktop.
+    // Without this the request sat queued and fired later in the launcher.
+    if (::g_launcherNativeNavRequest.exchange(0, std::memory_order_relaxed) < 0) {
+      events.append(KeyDownEvent{Key::Escape, KeyMod::NoMod});
+      events.append(KeyUpEvent{Key::Escape});
+    }
+#endif
     bool gameplayActive = g_mobileGameplayActive.load(std::memory_order_relaxed);
     m_touchAdapter->setGameplayActive(gameplayActive);
     m_touchAdapter->setInterfaceObstructed(g_mobileInterfaceObstructed.load(std::memory_order_relaxed));
@@ -5870,6 +5932,9 @@ private:
   // Android: adaptive thermal governor and display-synced pacing toggles.
   bool m_perfThermalGovernor = true;
   bool m_perfVsyncPacing = true;
+  // Touch assistance for in-game windows (see PaneManager::touchResolvedEvent).
+  bool m_touchTargetAssist = true;
+  bool m_touchHaptics = true;
 #ifdef STAR_SYSTEM_ANDROID
   // Thermal governor state (see updateThermalGovernor). Tier 0 = full
   // quality; each tier trades render resolution, tier 3 also the frame rate.

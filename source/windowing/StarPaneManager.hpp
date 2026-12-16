@@ -108,6 +108,24 @@ private:
     Maybe<RectI> selectableAncestorRect;
   };
 
+  // A control a touch was resolved to: its rect in interface units, and
+  // whether it is a button (buttons keep their press while the finger stays
+  // within reach, so a slightly shaky tap still activates them).
+  struct TouchTarget {
+    Widget const* widget;
+    RectI rect;
+    bool button;
+  };
+
+  // Touch assistance: a finger that lands near, but not on, a control is
+  // treated as landing on it. Returns the event to dispatch in place of
+  // `event`, if it changes; `pressFeedback` is set when a touch presses a
+  // button, for haptic feedback.
+  Maybe<InputEvent> touchResolvedEvent(InputEvent const& event, bool& pressFeedback);
+  Maybe<TouchTarget> findTouchTarget(Vec2I const& position, float radius, bool& exactHit) const;
+  float touchRadiusInterface() const;
+  InputEvent withInterfacePosition(InputEvent const& event, Vec2I const& position) const;
+
   Vec2I windowSize() const;
   Vec2I calculatePaneOffset(PanePtr const& pane) const;
   // Applies a pane's render scale to the GUI context for the guard's
@@ -176,6 +194,9 @@ private:
   Vec2I m_tooltipInitialPosition;
   PanePtr m_activeTooltip;
   PanePtr m_tooltipParentPane;
+
+  Maybe<TouchTarget> m_touchTarget;
+  bool m_dispatchingTouch = false;
 
   bool m_hasUiSelection = false;
   bool m_sendingUiNavigationMouseMove = false;

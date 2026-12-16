@@ -261,11 +261,17 @@ struct MouseMoveEvent {
 struct MouseButtonDownEvent {
   MouseButton mouseButton;
   Vec2F mousePosition;
+  // Synthesized from a finger on a touch screen rather than a real pointer,
+  // so the interface may resolve it to a nearby control (see touchTargetRadius).
+  bool fromTouch = false;
 };
 
 struct MouseButtonUpEvent {
   MouseButton mouseButton;
   Vec2F mousePosition;
+  // Synthesized from a finger on a touch screen rather than a real pointer,
+  // so the interface may resolve it to a nearby control (see touchTargetRadius).
+  bool fromTouch = false;
 };
 
 struct MouseWheelEvent {
@@ -353,5 +359,16 @@ inline KeyMod& operator&=(KeyMod& a, KeyMod b) {
   a = (KeyMod)a_cast;
   return a;
 }
+
+// Radius, in input-space pixels, within which a touch on the interface
+// resolves to the nearest control when it does not land exactly on one. Set
+// by touch platforms from the display density; 0 (the default) disables it.
+void setTouchTargetRadius(float inputPixels);
+float touchTargetRadius();
+
+// Brief haptic feedback when a touch presses an interface button. The handler
+// is installed by the platform (empty by default, so a no-op elsewhere).
+void setTouchFeedbackHandler(function<void()> handler);
+void triggerTouchFeedback();
 
 }

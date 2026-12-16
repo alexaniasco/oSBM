@@ -1,5 +1,8 @@
 #include "StarInputEvent.hpp"
 
+#include <atomic>
+#include <mutex>
+
 namespace Star {
 
 EnumMap<Key> const KeyNames{
@@ -214,5 +217,37 @@ EnumMap<ControllerButton> const ControllerButtonNames{
   {ControllerButton::Touchpad, "Touchpad"},
   {ControllerButton::Invalid, "Invalid"}
 };
+
+namespace {
+std::atomic<float> g_touchTargetRadius{0.0f};
+}
+
+void setTouchTargetRadius(float inputPixels) {
+  g_touchTargetRadius.store(inputPixels > 0.0f ? inputPixels : 0.0f, std::memory_order_relaxed);
+}
+
+float touchTargetRadius() {
+  return g_touchTargetRadius.load(std::memory_order_relaxed);
+}
+
+namespace {
+std::mutex g_touchFeedbackMutex;
+function<void()> g_touchFeedbackHandler;
+}
+
+void setTouchFeedbackHandler(function<void()> handler) {
+  std::lock_guard<std::mutex> lock(g_touchFeedbackMutex);
+  g_touchFeedbackHandler = std::move(handler);
+}
+
+void triggerTouchFeedback() {
+  function<void()> handler;
+  {
+    std::lock_guard<std::mutex> lock(g_touchFeedbackMutex);
+    handler = g_touchFeedbackHandler;
+  }
+  if (handler)
+    handler();
+}
 
 }

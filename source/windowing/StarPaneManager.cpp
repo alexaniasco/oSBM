@@ -11,9 +11,12 @@
 #include "StarImageStretchWidget.hpp"
 #include "StarProgressWidget.hpp"
 #include "StarFuelWidget.hpp"
+#include "StarButtonWidget.hpp"
 #include "StarTooltipLayout.hpp"
 #include "StarHudLayout.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <limits>
 #include <typeinfo>
 
@@ -283,6 +286,17 @@ bool PaneManager::keyboardCapturedForTextInput() const {
 bool PaneManager::sendInputEvent(InputEvent const& event) {
   if (auto navigation = event.ptr<UiNavigationEvent>())
     return handleUiNavigation(navigation->direction);
+
+  if (!m_dispatchingTouch && (event.is<MouseButtonDownEvent>() || event.is<MouseButtonUpEvent>() || event.is<MouseMoveEvent>())) {
+    bool pressFeedback = false;
+    auto resolved = touchResolvedEvent(event, pressFeedback);
+    m_dispatchingTouch = true;
+    bool handled = sendInputEvent(resolved ? *resolved : event);
+    m_dispatchingTouch = false;
+    if (handled && pressFeedback)
+      triggerTouchFeedback();
+    return handled;
+  }
 
   if (m_hasUiSelection && !m_sendingUiNavigationMouseButton && (event.is<MouseButtonDownEvent>() || event.is<MouseButtonUpEvent>())) {
     if (event.is<MouseButtonDownEvent>())
@@ -770,9 +784,9 @@ Vec2I PaneManager::uiNavigationSelectedCenter() const {
 InputEvent PaneManager::uiNavigationMouseEvent(InputEvent const& event) const {
   Vec2F mousePosition = Vec2F(uiNavigationSelectedCenter()) * m_context->interfaceScale();
   if (auto down = event.ptr<MouseButtonDownEvent>())
-    return MouseButtonDownEvent{down->mouseButton, mousePosition};
+    return MouseButtonDownEvent{down->mouseButton, mousePosition, down->fromTouch};
   if (auto up = event.ptr<MouseButtonUpEvent>())
-    return MouseButtonUpEvent{up->mouseButton, mousePosition};
+    return MouseButtonUpEvent{up->mouseButton, mousePosition, up->fromTouch};
   return event;
 }
 
@@ -823,6 +837,162 @@ void PaneManager::drawUiSelection() const {
   RectI rect = m_uiSelectionRect.padded(3);
   m_context->drawInterfaceQuad(RectF(rect), Vec4B(80, 180, 255, 36));
   m_context->drawInterfacePolyLines(PolyF(rect), Vec4B(120, 220, 255, 230), 2.0f);
+}
+
+namespace {
+
+// Distance from a point to the nearest point of a rect; 0 inside it.
+float distanceToRect(RectI const& rect, Vec2I const& point) {
+  float dx = std::max({rect.xMin() - point[0], point[0] - (rect.xMax() - 1), 0});
+  float dy = std::max({rect.yMin() - point[1], point[1] - (rect.yMax() - 1), 0});
+  return std::sqrt(dx * dx + dy * dy);
+}
+
+// The point inside `rect` nearest to `point`, kept one unit off the edges so
+// rounding cannot push it back outside. Keeping the finger's position (rather
+// than the rect's centre) matters for grids: a touch just below an inventory
+// lands in the nearest slot, not the middle one.
+Vec2I clampIntoRect(RectI const& rect, Vec2I const& point) {
+  int xLow = rect.xMin() + 1, xHigh = std::max(xLow, rect.xMax() - 2);
+  int yLow = rect.yMin() + 1, yHigh = std::max(yLow, rect.yMax() - 2);
+  return {std::clamp(point[0], xLow, xHigh), std::clamp(point[1], yLow, yHigh)};
+}
+
+}
+
+float PaneManager::touchRadiusInterface() const {
+  float radius = touchTargetRadius();
+  float scale = m_context->interfaceScale();
+  if (!(radius > 0.0f) || !(scale > 0.0f))
+    return 0.0f;
+  return radius / scale;
+}
+
+InputEvent PaneManager::withInterfacePosition(InputEvent const& event, Vec2I const& position) const {
+  // GuiContext::mousePosition truncates pixels / scale, so aim at the middle
+  // of the interface unit.
+  Vec2F pixels = (Vec2F(position) + Vec2F(0.5f, 0.5f)) * m_context->interfaceScale();
+  InputEvent moved = event;
+  if (auto e = moved.ptr<MouseMoveEvent>())
+    e->mousePosition = pixels;
+  else if (auto e = moved.ptr<MouseButtonDownEvent>())
+    e->mousePosition = pixels;
+  else if (auto e = moved.ptr<MouseButtonUpEvent>())
+    e->mousePosition = pixels;
+  return moved;
+}
+
+Maybe<PaneManager::TouchTarget> PaneManager::findTouchTarget(Vec2I const& position, float radius, bool& exactHit) const {
+  exactHit = false;
+
+  // A touch inside a window only considers that window's controls, so a
+  // button of a window underneath can never steal it. A touch outside every
+  // window (just past a corner close button, for instance) considers all.
+  PanePtr hitPane = getPaneAt(position);
+
+  List<UiNavigationCandidate> candidates;
+  bool foundModal = false;
+  for (auto const& layerPair : m_displayedPanes) {
+    for (auto const& panePair : layerPair.second) {
+      auto const& pane = panePair.first;
+      if (pane == m_activeTooltip || pane->isDismissed() || !pane->active())
+        continue;
+      if (!hitPane || pane == hitPane)
+        collectUiNavigationCandidates(pane.get(), candidates, false, {}, pane->renderScale());
+      if (layerPair.first == PaneLayer::ModalWindow) {
+        foundModal = true;
+        break;
+      }
+    }
+    if (foundModal)
+      break;
+  }
+
+  Maybe<TouchTarget> best;
+  float bestScore = std::numeric_limits<float>::max();
+  for (auto const& candidate : candidates) {
+    auto button = dynamic_cast<ButtonWidget const*>(candidate.widget);
+    if (button && button->isDisabled())
+      continue;
+
+    float distance = distanceToRect(candidate.rect, position);
+    if (distance <= 0.0f) {
+      // Landed on a control: no resolving needed. Later candidates are deeper
+      // or drawn above earlier ones, so the last hit is the one under the
+      // finger.
+      exactHit = true;
+      best = TouchTarget{candidate.widget, candidate.rect, button != nullptr};
+      continue;
+    }
+    if (exactHit || distance > radius)
+      continue;
+
+    // Nearest control wins. Buttons are favoured slightly over other
+    // controls at a similar distance, then smaller controls over larger
+    // ones, so a close button beside a list still gets the tap.
+    float area = (float)candidate.rect.width() * (float)candidate.rect.height();
+    float score = distance - (button ? 1.5f : 0.0f) + std::min(area, 10000.0f) * 1e-4f;
+    if (score < bestScore) {
+      bestScore = score;
+      best = TouchTarget{candidate.widget, candidate.rect, button != nullptr};
+    }
+  }
+
+  return best;
+}
+
+Maybe<InputEvent> PaneManager::touchResolvedEvent(InputEvent const& event, bool& pressFeedback) {
+  pressFeedback = false;
+
+  if (auto down = event.ptr<MouseButtonDownEvent>()) {
+    m_touchTarget.reset();
+    if (!down->fromTouch || down->mouseButton != MouseButton::Left)
+      return {};
+    float radius = touchRadiusInterface();
+    if (radius <= 0.0f)
+      return {};
+
+    Vec2I position = *m_context->mousePosition(event);
+    bool exactHit = false;
+    auto target = findTouchTarget(position, radius, exactHit);
+    if (!target)
+      return {};
+
+    pressFeedback = target->button;
+    if (target->button)
+      m_touchTarget = target;
+    if (exactHit)
+      return {};
+    return withInterfacePosition(event, clampIntoRect(target->rect, position));
+  }
+
+  if (!m_touchTarget)
+    return {};
+
+  // While a touched button is held, moves and the release that stay within
+  // reach of it are kept on it; leaving that reach cancels the press as usual.
+  bool release = event.is<MouseButtonUpEvent>();
+  if (release && !event.get<MouseButtonUpEvent>().fromTouch) {
+    m_touchTarget.reset();
+    return {};
+  }
+
+  Vec2I position = *m_context->mousePosition(event);
+  RectI rect = m_touchTarget->rect;
+  int reach = (int)std::ceil(touchRadiusInterface());
+
+  Maybe<InputEvent> result;
+  if (rect.contains(position)) {
+    // On the button already.
+  } else if (reach > 0 && rect.padded(reach).contains(position)) {
+    result = withInterfacePosition(event, clampIntoRect(rect, position));
+  } else {
+    m_touchTarget.reset();
+  }
+
+  if (release)
+    m_touchTarget.reset();
+  return result;
 }
 
 Vec2I PaneManager::windowSize() const {

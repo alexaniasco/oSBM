@@ -24,6 +24,7 @@ import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.view.Display;
+import android.view.HapticFeedbackConstants;
 import android.view.DisplayCutout;
 import android.view.InputDevice;
 import android.view.KeyEvent;
@@ -444,6 +445,22 @@ public final class MainActivity extends SDLActivity {
 
     // Called from native (any thread) whenever the effective frame-rate cap
     // changes: launcher setting, or the thermal governor stepping down.
+    // Called from native code when a touch presses an in-game interface
+    // button. VIRTUAL_KEY feedback follows the system touch-vibration setting.
+    public static void performTouchHaptic() {
+        MainActivity activity = instance();
+        if (activity == null) {
+            return;
+        }
+        activity.runOnUiThread(() -> {
+            Window window = activity.getWindow();
+            View view = window != null ? window.getDecorView() : null;
+            if (view != null) {
+                view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            }
+        });
+    }
+
     public static void setTargetFrameRate(float fps) {
         float target = fps > 0.0f ? fps : 0.0f;
         if (Math.abs(target - sTargetFrameRate) < 0.01f) {

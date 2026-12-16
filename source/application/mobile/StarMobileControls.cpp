@@ -1999,6 +1999,9 @@ private:
 
   void setMouseOwner(String const& owner, MouseButton button, bool desired) {
     String token = owner + ":" + MouseButtonNames.getRight(button);
+    // Absolute UI fingers drive the interface directly, so their presses may
+    // be resolved to the nearest control by the pane manager.
+    bool fromTouch = owner.beginsWith("uiTouch");
 
     if (desired && !m_mouseActionOwners.contains(token)) {
       m_mouseActionOwners.add(token);
@@ -2009,7 +2012,7 @@ private:
           updateVirtualAimTarget();
         else
           syncVirtualAimCursor(false, m_config.joystickAimCursorEnabled);
-        emitEvent(MouseButtonDownEvent{button, mouseActionPosition()});
+        emitEvent(MouseButtonDownEvent{button, mouseActionPosition(), fromTouch});
       }
     } else if (!desired && m_mouseActionOwners.contains(token)) {
       m_mouseActionOwners.remove(token);
@@ -2020,7 +2023,7 @@ private:
           updateVirtualAimTarget();
         else
           syncVirtualAimCursor(false, m_config.joystickAimCursorEnabled);
-        emitEvent(MouseButtonUpEvent{button, mouseActionPosition()});
+        emitEvent(MouseButtonUpEvent{button, mouseActionPosition(), fromTouch});
       } else {
         m_mouseHoldCounts.set(button, count - 1);
       }
@@ -2171,17 +2174,20 @@ private:
     emitEvent(MouseMoveEvent{{0, 0}, m_cursorInputPosition, true});
   }
 
-  void emitMouseDown(Vec2F const& pos, MouseButton button = MouseButton::Left) {
-    emitEvent(MouseButtonDownEvent{button, toInputSpace(pos)});
+  void emitMouseDown(Vec2F const& pos, MouseButton button = MouseButton::Left, bool fromTouch = false) {
+    emitEvent(MouseButtonDownEvent{button, toInputSpace(pos), fromTouch});
   }
 
-  void emitMouseUp(Vec2F const& pos, MouseButton button = MouseButton::Left) {
-    emitEvent(MouseButtonUpEvent{button, toInputSpace(pos)});
+  void emitMouseUp(Vec2F const& pos, MouseButton button = MouseButton::Left, bool fromTouch = false) {
+    emitEvent(MouseButtonUpEvent{button, toInputSpace(pos), fromTouch});
   }
 
+  // Quick taps become clicks meant for the interface; left taps may be
+  // resolved to the nearest control (right taps aim at the world).
   void emitMouseClick(Vec2F const& pos, MouseButton button = MouseButton::Left) {
-    emitMouseDown(pos, button);
-    emitMouseUp(pos, button);
+    bool fromTouch = button == MouseButton::Left;
+    emitMouseDown(pos, button, fromTouch);
+    emitMouseUp(pos, button, fromTouch);
   }
 
   void emitEvent(InputEvent const& event) {

@@ -132,6 +132,20 @@ void AndroidPerformance::requestDisplayFrameRate(float fps) {
   env->DeleteLocalRef(cls);
 }
 
+void AndroidPerformance::touchHaptic() {
+  JNIEnv* env = reinterpret_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+  if (!env)
+    return;
+  jclass cls = mainActivityClass(env);
+  if (!cls)
+    return;
+  jmethodID method = env->GetStaticMethodID(cls, "performTouchHaptic", "()V");
+  if (method)
+    env->CallStaticVoidMethod(cls, method);
+  clearJniException(env);
+  env->DeleteLocalRef(cls);
+}
+
 float AndroidPerformance::displayRefreshRate() {
   JNIEnv* env = reinterpret_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
   if (!env)

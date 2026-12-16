@@ -80,6 +80,7 @@ public:
   virtual WidgetPtr getChildAt(Vec2I const& pos) override;
 
   void disable();
+  bool isDisabled() const;
   void enable();
   void setEnabled(bool enabled);
 

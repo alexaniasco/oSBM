@@ -340,9 +340,9 @@ bool MainInterface::handleInputEvent(InputEvent const& event) {
   InputEvent effectiveEvent = event;
   if (m_mobileDirectionalAimActive) {
     if (auto mouseDown = event.ptr<MouseButtonDownEvent>())
-      effectiveEvent = MouseButtonDownEvent{mouseDown->mouseButton, m_cursorScreenPos};
+      effectiveEvent = MouseButtonDownEvent{mouseDown->mouseButton, m_cursorScreenPos, mouseDown->fromTouch};
     else if (auto mouseUp = event.ptr<MouseButtonUpEvent>())
-      effectiveEvent = MouseButtonUpEvent{mouseUp->mouseButton, m_cursorScreenPos};
+      effectiveEvent = MouseButtonUpEvent{mouseUp->mouseButton, m_cursorScreenPos, mouseUp->fromTouch};
     else if (auto mouseWheel = event.ptr<MouseWheelEvent>())
       effectiveEvent = MouseWheelEvent{mouseWheel->mouseWheel, m_cursorScreenPos};
   }

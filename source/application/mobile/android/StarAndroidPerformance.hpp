@@ -43,6 +43,10 @@ public:
 
   // Drop the hint session (on leaving the game loop).
   static void closeHintSession();
+
+  // A short haptic tick (the system's "virtual key" feedback, which honours
+  // the user's touch-vibration setting) for interface button presses.
+  static void touchHaptic();
 };
 
 }
