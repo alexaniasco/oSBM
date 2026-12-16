@@ -34,6 +34,10 @@ uiSettings.simRate=Frecuencia de simulación
 uiSettings.simRateHint=60 Hz = física más fluida; 30 Hz = más ligero en equipos débiles. La velocidad del juego es la misma.
 uiSettings.fpsCap=Límite de FPS
 uiSettings.fpsCapUnlimited=Sin límite
+uiSettings.thermalGovernor=Modo térmico adaptativo
+uiSettings.thermalGovernorHint=Baja un poco la resolución cuando el teléfono se calienta para mantener los FPS estables y el equipo más fresco.
+uiSettings.vsyncPacing=Ritmo sincronizado con la pantalla
+uiSettings.vsyncPacingHint=Movimiento más fluido. Desactívalo si el juego da tirones o se cierra en tu dispositivo.
 uiSettings.memory=Memoria
 uiSettings.memoryInUse=En uso
 uiSettings.assetCache=Límite de caché de recursos

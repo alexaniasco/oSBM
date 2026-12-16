@@ -432,42 +432,144 @@ public final class MainActivity extends SDLActivity {
             cutout.getSafeInsetRight());
     }
 
-    // High refresh rate panels (90/120/144 Hz): Android and vendor skins such
-    // as ColorOS keep apps at 60 Hz unless the window asks for a faster mode.
-    // The game loop interpolates rendering between simulation ticks and swaps
-    // at the panel rate, so a faster mode directly raises the frame rate.
-    // Only modes at the current resolution are considered so the surface is
-    // never resized.
-    private Display.Mode fastestDisplayMode() {
+    // Display refresh follows the game's frame-rate cap instead of always
+    // asking for the fastest mode. Rendering 120-144 fps on a 120/144 Hz
+    // panel doubled every per-frame cost (world paint, UI, GPU fill, and the
+    // panel/compositor themselves) while the simulation stays at 60 Hz -- the
+    // main source of heat on phones. The native loop reports its cap through
+    // setTargetFrameRate(); 0 (unlimited) keeps the previous fastest-mode
+    // behaviour. Only modes at the current resolution are considered so the
+    // surface is never resized.
+    private static volatile float sTargetFrameRate = 60.0f;
+
+    // Called from native (any thread) whenever the effective frame-rate cap
+    // changes: launcher setting, or the thermal governor stepping down.
+    public static void setTargetFrameRate(float fps) {
+        float target = fps > 0.0f ? fps : 0.0f;
+        if (Math.abs(target - sTargetFrameRate) < 0.01f) {
+            return;
+        }
+        sTargetFrameRate = target;
+        MainActivity activity = instance();
+        if (activity != null) {
+            activity.runOnUiThread(activity::applyStableDisplayConfig);
+        }
+    }
+
+    // Current panel refresh rate in Hz (0 if unknown). Native uses it to pick
+    // a swap interval that paces frames on the panel's vsync grid.
+    public static float getDisplayRefreshRate() {
+        MainActivity activity = instance();
+        if (activity == null) {
+            return 0.0f;
+        }
+        try {
+            Display display = activity.getWindowManager().getDefaultDisplay();
+            return display != null ? display.getRefreshRate() : 0.0f;
+        } catch (Throwable t) {
+            return 0.0f;
+        }
+    }
+
+    // Refresh rates available at the current resolution (empty if unknown).
+    // Native uses it to pick a throttled frame rate that still divides the
+    // panel rate evenly (45 fps needs a 90 Hz mode, otherwise 30).
+    public static float[] getSupportedRefreshRates() {
+        MainActivity activity = instance();
+        if (activity == null) {
+            return new float[0];
+        }
+        try {
+            Display display = activity.getWindowManager().getDefaultDisplay();
+            if (display == null) {
+                return new float[0];
+            }
+            Display.Mode current = display.getMode();
+            ArrayList<Float> rates = new ArrayList<>();
+            for (Display.Mode mode : display.getSupportedModes()) {
+                if (mode.getPhysicalWidth() == current.getPhysicalWidth()
+                        && mode.getPhysicalHeight() == current.getPhysicalHeight()) {
+                    rates.add(mode.getRefreshRate());
+                }
+            }
+            float[] out = new float[rates.size()];
+            for (int i = 0; i < out.length; ++i) {
+                out[i] = rates.get(i);
+            }
+            return out;
+        } catch (Throwable t) {
+            return new float[0];
+        }
+    }
+
+    private static boolean isRefreshMultipleOf(float refresh, float target) {
+        if (target <= 0.0f) {
+            return false;
+        }
+        float ratio = refresh / target;
+        return ratio >= 0.98f && Math.abs(ratio - Math.round(ratio)) < 0.02f;
+    }
+
+    private Display.Mode displayModeForTarget(float target) {
         try {
             Display display = getWindowManager().getDefaultDisplay();
             if (display == null) {
                 return null;
             }
             Display.Mode current = display.getMode();
-            Display.Mode best = current;
+            Display.Mode fastest = current;
+            Display.Mode bestMultiple = null;
+            Display.Mode bestAbove = null;
             for (Display.Mode mode : display.getSupportedModes()) {
-                if (mode.getPhysicalWidth() == current.getPhysicalWidth()
-                        && mode.getPhysicalHeight() == current.getPhysicalHeight()
-                        && mode.getRefreshRate() > best.getRefreshRate() + 0.5f) {
-                    best = mode;
+                if (mode.getPhysicalWidth() != current.getPhysicalWidth()
+                        || mode.getPhysicalHeight() != current.getPhysicalHeight()) {
+                    continue;
+                }
+                float rate = mode.getRefreshRate();
+                if (rate > fastest.getRefreshRate() + 0.5f) {
+                    fastest = mode;
+                }
+                if (target <= 0.0f) {
+                    continue;
+                }
+                // Lowest refresh that is a whole multiple of the target (60 Hz
+                // for 60 fps, 90 Hz for 45 fps): every frame lands on vsync.
+                if (isRefreshMultipleOf(rate, target)
+                        && (bestMultiple == null || rate < bestMultiple.getRefreshRate())) {
+                    bestMultiple = mode;
+                }
+                if (rate >= target - 0.5f
+                        && (bestAbove == null || rate < bestAbove.getRefreshRate())) {
+                    bestAbove = mode;
                 }
             }
-            return best;
+            if (target <= 0.0f) {
+                return fastest;
+            }
+            if (bestMultiple != null) {
+                return bestMultiple;
+            }
+            return bestAbove != null ? bestAbove : fastest;
         } catch (Throwable t) {
             Log.w(TAG, "Could not query display modes", t);
             return null;
         }
     }
 
-    private void requestSurfaceFrameRate(Display.Mode mode) {
+    private void requestSurfaceFrameRate(Display.Mode mode, float target) {
         if (Build.VERSION.SDK_INT < 30 || mode == null || mSurface == null) {
             return;
         }
         try {
             Surface surface = mSurface.getHolder().getSurface();
             if (surface != null && surface.isValid()) {
-                surface.setFrameRate(mode.getRefreshRate(), Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+                if (target > 0.0f) {
+                    // FIXED_SOURCE: content is produced at exactly this rate,
+                    // so the system may pick any multiple (60 or 120 for 60).
+                    surface.setFrameRate(target, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE);
+                } else {
+                    surface.setFrameRate(mode.getRefreshRate(), Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+                }
             }
         } catch (Throwable t) {
             Log.w(TAG, "Could not request surface frame rate", t);
@@ -485,13 +587,14 @@ public final class MainActivity extends SDLActivity {
             if (Build.VERSION.SDK_INT >= 28) {
                 attrs.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
             }
-            Display.Mode fastestMode = fastestDisplayMode();
-            if (fastestMode != null) {
-                attrs.preferredDisplayModeId = fastestMode.getModeId();
-                attrs.preferredRefreshRate = fastestMode.getRefreshRate();
+            float targetFrameRate = sTargetFrameRate;
+            Display.Mode displayMode = displayModeForTarget(targetFrameRate);
+            if (displayMode != null) {
+                attrs.preferredDisplayModeId = displayMode.getModeId();
+                attrs.preferredRefreshRate = displayMode.getRefreshRate();
             }
             window.setAttributes(attrs);
-            requestSurfaceFrameRate(fastestMode);
+            requestSurfaceFrameRate(displayMode, targetFrameRate);
             if (Build.VERSION.SDK_INT >= 21) {
                 window.setStatusBarColor(Color.TRANSPARENT);
                 window.setNavigationBarColor(Color.TRANSPARENT);

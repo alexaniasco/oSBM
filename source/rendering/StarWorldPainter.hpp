@@ -50,6 +50,7 @@ private:
   void drawDrawableSet(List<Drawable>& drawable);
 
   WorldCamera m_camera;
+  float m_appliedZoomMultiplier = 1.0f;
   float m_renderInterpolationAlpha = 1.0f;
 
   // Under-load background-buffer refresh skipping state (see render()).

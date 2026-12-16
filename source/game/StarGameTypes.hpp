@@ -95,6 +95,11 @@ unsigned const TilePixels = 8;
 extern float GlobalTimescale;
 extern float GlobalTimestep;
 extern float ServerGlobalTimestep;
+// Multiplies the configured zoomLevel when painting the world. The mobile
+// platform lowers the render canvas under thermal pressure; scaling the zoom
+// by the same factor keeps the visible world area (and the UI, whose scale
+// follows the canvas) unchanged, so only sharpness drops.
+extern float RenderZoomMultiplier;
 float const SystemWorldTimestep = 1.0f / 20.0f;
 
 size_t const WorldSectorSize = 32;

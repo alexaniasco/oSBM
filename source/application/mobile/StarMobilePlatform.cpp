@@ -13,6 +13,7 @@
 #include "StarPlatformServices_mobile.hpp"
 #if STAR_SYSTEM_ANDROID
 #include "mobile/android/StarAndroidFileAccessBridge.hpp"
+#include "mobile/android/StarAndroidPerformance.hpp"
 #elif STAR_SYSTEM_IOS
 #include "mobile/ios/StarIosFileAccessBridge.hpp"
 #include "mobile/ios/StarIosVsyncPacer.hpp"
@@ -178,6 +179,8 @@ namespace Star {
 // module's include path into the application module.
 extern float GlobalTimestep;
 extern float ServerGlobalTimestep;
+// World zoom multiplier matching the thermal render-canvas scale.
+extern float RenderZoomMultiplier;
 
 // Written by the client state machine, sampled by the host before input.
 // Keeping this at the app boundary avoids a game-layer dependency here.
@@ -1367,7 +1370,18 @@ private:
       }
     }
     m_perfSimRate = config.queryInt("performance.simRate", 60) == 30 ? 30 : 60;
+#ifdef STAR_SYSTEM_ANDROID
+    // Android defaults to a 60 fps cap (was unlimited: on 90-144 Hz panels the
+    // game rendered at the panel rate, doubling every per-frame cost while
+    // the sim stays at 60 Hz). Read from a new key: earlier builds always
+    // wrote fpsCap=0, so reading that would keep every existing install
+    // uncapped. "Unlimited" stays selectable in the launcher.
+    m_perfFpsCap = std::max(0, (int)config.queryInt("performance.frameRateCap", 60));
+#else
     m_perfFpsCap = std::max(0, (int)config.queryInt("performance.fpsCap", 0));
+#endif
+    m_perfThermalGovernor = config.queryBool("performance.thermalGovernor", true);
+    m_perfVsyncPacing = config.queryBool("performance.vsyncPacing", true);
     m_perfAssetCacheMB = std::max(0, (int)config.queryInt("performance.assetCacheMB", defaultAssetCacheMB()));
     if (int cap = maxAssetCacheMB())
       m_perfAssetCacheMB = std::min(m_perfAssetCacheMB, cap);
@@ -3074,6 +3088,34 @@ private:
       }
     }
 
+#ifdef STAR_SYSTEM_ANDROID
+    // Thermal governor: steps render resolution (and as a last resort the
+    // frame rate) down as the device approaches thermal throttling, and back
+    // up once it cools, so the game holds its frame rate instead of the OS
+    // cutting clocks abruptly. Also feeds Android's performance-hint API.
+    {
+      bool governor = m_perfThermalGovernor;
+      if (ImGui::Checkbox(launcherText("uiSettings.thermalGovernor", "Adaptive thermal mode").utf8Ptr(), &governor)) {
+        m_perfThermalGovernor = governor;
+        persistLauncherState(state);
+      }
+      ImGui::TextDisabled("%s", launcherText("uiSettings.thermalGovernorHint",
+          "Lowers resolution slightly when the phone gets hot to keep the frame rate steady and the device cooler.").utf8Ptr());
+    }
+    // Vsync pacing: frames are timed by the display instead of a software
+    // timer when the cap divides the panel rate. Kept switchable because
+    // some drivers misbehave when the swap interval changes.
+    {
+      bool vsync = m_perfVsyncPacing;
+      if (ImGui::Checkbox(launcherText("uiSettings.vsyncPacing", "Display-synced frame pacing").utf8Ptr(), &vsync)) {
+        m_perfVsyncPacing = vsync;
+        persistLauncherState(state);
+      }
+      ImGui::TextDisabled("%s", launcherText("uiSettings.vsyncPacingHint",
+          "Smoother motion. Turn off if the game stutters or crashes on your device.").utf8Ptr());
+    }
+#endif
+
     ImGui::Dummy(ImVec2(0.0f, 8.0f));
     ImGui::TextUnformatted(launcherText("uiSettings.memory", "Memory").utf8Ptr());
     ImGui::Separator();
@@ -4163,6 +4205,9 @@ private:
       {"performance", JsonObject{
         {"simRate", m_perfSimRate},
         {"fpsCap", m_perfFpsCap},
+        {"frameRateCap", m_perfFpsCap},
+        {"thermalGovernor", m_perfThermalGovernor},
+        {"vsyncPacing", m_perfVsyncPacing},
         {"assetCacheMB", m_perfAssetCacheMB},
         {"smallTextureAtlas", m_perfSmallTextureAtlas}
       }},
@@ -4504,11 +4549,22 @@ private:
       ServerGlobalTimestep = 1.0f / simRate;
       m_updateTicker.setTargetTickRate(simRate);
     }
-    if (m_maxFrameRate != (float)m_perfFpsCap) {
-      m_maxFrameRate = (float)m_perfFpsCap;
+    float frameCap = (float)m_perfFpsCap;
+#ifdef STAR_SYSTEM_ANDROID
+    // The thermal governor's last tier caps the frame rate below the user's
+    // choice (never raises it).
+    if (m_thermalFpsLimit > 0 && (frameCap <= 0.0f || frameCap > (float)m_thermalFpsLimit))
+      frameCap = (float)m_thermalFpsLimit;
+#endif
+    if (m_maxFrameRate != frameCap) {
+      m_maxFrameRate = frameCap;
       if (m_maxFrameRate > 0.0f)
         m_framePacer.setTargetTickRate(m_maxFrameRate);
     }
+#ifdef STAR_SYSTEM_ANDROID
+    // Put the panel in the mode matching the cap (only changes reach Java).
+    AndroidPerformance::requestDisplayFrameRate(m_maxFrameRate);
+#endif
   }
 
   void runGameLoop() {
@@ -4546,6 +4602,10 @@ private:
         acc += n - lpLapTime;
         lpLapTime = n;
       };
+#endif
+#ifdef STAR_SYSTEM_ANDROID
+      // Start of this frame's main-thread work, for the ADPF work report.
+      double androidFrameStart = Time::monotonicTime();
 #endif
 #ifdef STAR_SYSTEM_IOS
       SDL_PumpEvents();
@@ -4586,6 +4646,9 @@ private:
       // hardware as persistent walk jitter with alpha=[1.00,1.00].)
       double loopNow = Time::monotonicTime();
       double tickRate = m_updateTicker.targetTickRate();
+#ifdef STAR_SYSTEM_ANDROID
+      double androidLoopGap = m_lastLoopTime > 0.0 ? loopNow - m_lastLoopTime : 0.0;
+#endif
       if (m_lastLoopTime > 0.0 && loopNow > m_lastLoopTime) {
         // Stall forgiveness: write off anything beyond a quarter second so
         // a world load or app pause doesn't trigger a fast-forward burst.
@@ -4638,6 +4701,9 @@ private:
 #endif
       if (overlayEnabled)
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+#ifdef STAR_SYSTEM_ANDROID
+      double androidWorkSeconds = Time::monotonicTime() - androidFrameStart;
+#endif
       SDL_GL_SwapWindow(m_window);
 #ifdef STAR_SYSTEM_SWITCH
       lpLap(s_lpSwap);
@@ -4695,6 +4761,21 @@ private:
         m_framePacer.tick();
       }
       bool presentPaced = vsyncPaced;
+#elif defined(STAR_SYSTEM_ANDROID)
+      // Display-synced pacing when the cap divides the panel rate (see
+      // updateAndroidVsyncPacing); software pacer otherwise. Then report the
+      // frame's CPU work to ADPF and let the thermal governor react.
+      double androidNow = Time::monotonicTime();
+      updateAndroidVsyncPacing(androidNow, androidLoopGap);
+      bool presentPaced = m_androidVsyncPaced;
+      {
+        double target = m_maxFrameRate > 0.0f ? 1.0 / m_maxFrameRate
+            : 1.0 / (double)(m_androidPanelRefresh > 0.0f ? m_androidPanelRefresh : 60.0f);
+        AndroidPerformance::reportFrameWork(androidWorkSeconds, target);
+      }
+      updateThermalGovernor(androidNow);
+      if (presentPaced)
+        m_framePacer.tick(); // keep the software pacer coherent for fallback
 #else
       constexpr bool presentPaced = false;
 #endif
@@ -4705,9 +4786,15 @@ private:
           m_framePacer.reset();
           frameSpare = 0.0;
         }
+#ifdef STAR_SYSTEM_ANDROID
+        // Sub-millisecond deadline, one absolute sleep (no re-check wakeups).
+        if (frameSpare > 0.0)
+          Thread::sleepUntil(Time::monotonicTime() + std::min(frameSpare, 1.0));
+#else
         int64_t spare = round(frameSpare * 1000.0);
         if (spare > 0)
           Thread::sleepPrecise((unsigned)std::min<int64_t>(spare, 1000));
+#endif
       } else {
         // Uncapped: never sleep, but yield once per frame so same-core
         // threads (audio, driver callbacks, workers) aren't starved by a
@@ -4736,7 +4823,156 @@ private:
     IosVsyncPacer::stop();
     m_iosLastVsyncFrame = 0;
 #endif
+#ifdef STAR_SYSTEM_ANDROID
+    AndroidPerformance::closeHintSession();
+    m_androidVsyncPaced = false;
+    m_androidSettledFrames = 0;
+#endif
   }
+
+#ifdef STAR_SYSTEM_ANDROID
+  // Display-synced frame pacing. When the frame cap divides the panel rate
+  // (60 fps on 60/120 Hz, 45 on 90 Hz, 30 on 60 Hz) the swap interval is set
+  // to panel/cap and SDL_GL_SwapWindow itself blocks on vsync, so every frame
+  // lands on the display grid and the core sleeps inside the driver instead
+  // of in a software timer that drifts against the panel (visible judder).
+  //
+  // setupWindowAndRenderer deliberately leaves the swap interval alone at
+  // startup (some devices crash in VsyncReceiver if it changes while the
+  // surface settles), so changes wait ~1.5 s of game-loop frames, and are
+  // re-armed after any long gap (resume from background recreates the EGL
+  // surface, which resets its interval to the EGL default of 1).
+  void updateAndroidVsyncPacing(double now, double loopGap) {
+    if (loopGap > 0.5) {
+      m_androidSwapInterval = 0;
+      m_androidSettledFrames = 0;
+      m_androidVsyncPaced = false;
+      m_androidNextRefreshPoll = 0.0;
+      m_androidOverrunSince = 0.0;
+    }
+    ++m_androidSettledFrames;
+
+    if (now >= m_androidNextRefreshPoll) {
+      m_androidPanelRefresh = AndroidPerformance::displayRefreshRate();
+      m_androidNextRefreshPoll = now + 2.0;
+    }
+
+    int wanted = 0;
+    if (m_perfVsyncPacing && !m_androidVsyncDisabled && m_maxFrameRate > 0.0f && m_androidPanelRefresh > 0.0f) {
+      float ratio = m_androidPanelRefresh / m_maxFrameRate;
+      int interval = (int)std::lround(ratio);
+      if (interval >= 1 && interval <= 4 && std::fabs(ratio - (float)interval) < 0.03f * (float)interval)
+        wanted = interval;
+    }
+
+    if (m_androidSettledFrames < 90) {
+      m_androidVsyncPaced = false;
+      return;
+    }
+
+    // Never touch the interval unless pacing needs it; when it no longer
+    // does, restore the EGL default.
+    int intervalToSet = wanted > 0 ? wanted : (m_androidSwapInterval > 1 ? 1 : m_androidSwapInterval);
+    if (intervalToSet > 0 && intervalToSet != m_androidSwapInterval) {
+      if (SDL_GL_SetSwapInterval(intervalToSet)) {
+        Logger::info("[vsync-pacing] swap interval {} (panel {:.1f} Hz, cap {:.0f})", intervalToSet, m_androidPanelRefresh, m_maxFrameRate);
+      } else {
+        Logger::warn("[vsync-pacing] SDL_GL_SetSwapInterval({}) failed: {}; using software pacing", intervalToSet, SDL_GetError());
+        m_androidVsyncDisabled = true;
+        wanted = 0;
+      }
+      m_androidSwapInterval = intervalToSet;
+    }
+    m_androidVsyncPaced = wanted > 0;
+
+    // Safety net: if frames arrive well above the cap while display-paced,
+    // the driver is ignoring the interval -- fall back for this session.
+    if (m_androidVsyncPaced && m_renderRate > m_maxFrameRate * 1.25f) {
+      if (m_androidOverrunSince <= 0.0) {
+        m_androidOverrunSince = now;
+      } else if (now - m_androidOverrunSince > 3.0) {
+        Logger::warn("[vsync-pacing] {:.1f} fps against a {:.0f} cap while display-paced; falling back to software pacing", m_renderRate, m_maxFrameRate);
+        m_androidVsyncDisabled = true;
+        m_androidVsyncPaced = false;
+        if (SDL_GL_SetSwapInterval(1))
+          m_androidSwapInterval = 1;
+      }
+    } else {
+      m_androidOverrunSince = 0.0;
+    }
+  }
+
+  // Thermal governor: polls the thermal headroom (10 s forecast) every 2 s
+  // and steps a tier up as soon as a threshold is crossed, down only after
+  // 15 s comfortably below it (hysteresis, so quality doesn't oscillate).
+  //   tier 0  headroom < 0.70  full resolution, user frame cap
+  //   tier 1  >= 0.70          render canvas 85%
+  //   tier 2  >= 0.82          render canvas 72%
+  //   tier 3  >= 0.92          canvas 72% and 45 fps (90 Hz panels) or 30
+  // The world zoom follows the canvas scale, so the view and UI keep their
+  // proportions; only sharpness drops. Acting before the OS throttles keeps
+  // clocks (and the frame rate) stable instead of collapsing when it does.
+  void updateThermalGovernor(double now) {
+    if (!m_perfThermalGovernor) {
+      if (m_thermalTier != 0)
+        applyThermalTier(0, -1.0f);
+      return;
+    }
+    if (now < m_thermalNextPoll)
+      return;
+    m_thermalNextPoll = now + 2.0;
+
+    auto headroom = AndroidPerformance::thermalHeadroom(10);
+    if (!headroom)
+      return;
+
+    static float const enterThreshold[4] = {0.0f, 0.70f, 0.82f, 0.92f};
+    int target = 0;
+    for (int tier = 3; tier >= 1; --tier) {
+      if (*headroom >= enterThreshold[tier]) {
+        target = tier;
+        break;
+      }
+    }
+
+    if (target > m_thermalTier) {
+      applyThermalTier(m_thermalTier + 1, *headroom);
+      m_thermalCoolSince = 0.0;
+    } else if (target < m_thermalTier && *headroom < enterThreshold[m_thermalTier] - 0.10f) {
+      if (m_thermalCoolSince <= 0.0) {
+        m_thermalCoolSince = now;
+      } else if (now - m_thermalCoolSince >= 15.0) {
+        applyThermalTier(m_thermalTier - 1, *headroom);
+        m_thermalCoolSince = 0.0;
+      }
+    } else {
+      m_thermalCoolSince = 0.0;
+    }
+  }
+
+  void applyThermalTier(int tier, float headroom) {
+    static float const renderScale[4] = {1.0f, 0.85f, 0.72f, 0.72f};
+    tier = std::clamp(tier, 0, 3);
+    m_thermalTier = tier;
+    m_thermalFpsLimit = tier >= 3 ? throttledFrameRate() : 0;
+    // Picked up by syncWindowMetrics at the top of the next frame.
+    m_thermalRenderScale = renderScale[tier];
+    Logger::info("[thermal] tier {} (headroom {:.2f}): render scale {:.2f}, fps limit {}",
+        tier, headroom, m_thermalRenderScale, m_thermalFpsLimit);
+    applyPerformanceSettings();
+  }
+
+  // Largest throttled rate that still divides a panel mode evenly: 45 fps
+  // when the panel has a 90 Hz (or 135/180 Hz) mode, otherwise 30.
+  int throttledFrameRate() {
+    for (float rate : AndroidPerformance::supportedRefreshRates()) {
+      float ratio = rate / 45.0f;
+      if (ratio >= 1.98f && std::fabs(ratio - std::round(ratio)) < 0.02f)
+        return 45;
+    }
+    return 30;
+  }
+#endif
 
   void shutdownApplication() {
     {
@@ -5297,6 +5533,22 @@ private:
   }
 
   Vec2U requestedRenderCanvasSize(Vec2U physicalCanvas) const {
+    Vec2U canvas = userRenderCanvasSize(physicalCanvas);
+#ifdef STAR_SYSTEM_ANDROID
+    // Thermal governor: shrink the canvas on top of the user's resolution
+    // setting. syncWindowMetrics scales the world zoom by the same factor
+    // (RenderZoomMultiplier), so the view and UI proportions are unchanged.
+    if (m_thermalRenderScale < 0.999f && canvas[0] > 0 && canvas[1] > 0) {
+      canvas = {
+        std::max(320u, (unsigned)std::round((float)canvas[0] * m_thermalRenderScale)),
+        std::max(240u, (unsigned)std::round((float)canvas[1] * m_thermalRenderScale))
+      };
+    }
+#endif
+    return canvas;
+  }
+
+  Vec2U userRenderCanvasSize(Vec2U physicalCanvas) const {
     if (physicalCanvas[0] == 0 || physicalCanvas[1] == 0)
       return physicalCanvas;
     if (m_requestedRenderResolution[0] == 0 || m_requestedRenderResolution[1] == 0)
@@ -5414,6 +5666,14 @@ private:
 
     Vec2U physicalCanvas = gameCanvasSize();
     Vec2U renderCanvas = requestedRenderCanvasSize(physicalCanvas);
+#ifdef STAR_SYSTEM_ANDROID
+    {
+      Vec2U userCanvas = userRenderCanvasSize(physicalCanvas);
+      RenderZoomMultiplier = (userCanvas[1] > 0 && renderCanvas[1] > 0)
+          ? (float)renderCanvas[1] / (float)userCanvas[1]
+          : 1.0f;
+    }
+#endif
     if (renderCanvas != m_renderCanvasSize) {
       m_renderCanvasSize = renderCanvas;
       sizeChanged = true;
@@ -5607,6 +5867,26 @@ private:
   // launcher UI is the settings surface users actually see here).
   int m_perfSimRate = 60; // simulation tick rate: 30 or 60
   int m_perfFpsCap = 0;   // rendered FPS cap; 0 = unlimited
+  // Android: adaptive thermal governor and display-synced pacing toggles.
+  bool m_perfThermalGovernor = true;
+  bool m_perfVsyncPacing = true;
+#ifdef STAR_SYSTEM_ANDROID
+  // Thermal governor state (see updateThermalGovernor). Tier 0 = full
+  // quality; each tier trades render resolution, tier 3 also the frame rate.
+  int m_thermalTier = 0;
+  double m_thermalNextPoll = 0.0;
+  double m_thermalCoolSince = 0.0;
+  float m_thermalRenderScale = 1.0f;
+  int m_thermalFpsLimit = 0; // 0 = no governor limit
+  // Display-synced pacing (see updateAndroidVsyncPacing).
+  int m_androidSwapInterval = 0;    // interval we last set; 0 = untouched
+  bool m_androidVsyncPaced = false;
+  bool m_androidVsyncDisabled = false; // measured mismatch: fall back for the session
+  int64_t m_androidSettledFrames = 0;
+  double m_androidNextRefreshPoll = 0.0;
+  float m_androidPanelRefresh = 0.0f;
+  double m_androidOverrunSince = 0.0;
+#endif
   // Soft ceiling in MB for decompressed asset data; 0 = no ceiling (TTL only).
   int m_perfAssetCacheMB = defaultAssetCacheMB();
   // Halve the atlas page dimension (4096 -> 2048): less memory wasted on

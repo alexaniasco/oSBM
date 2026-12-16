@@ -34,6 +34,7 @@ IF (STAR_PLATFORM_MOBILE)
       mobile/StarMobileLauncherSupport.hpp
       mobile/StarMobilePlatform.hpp
       mobile/android/StarAndroidFileAccessBridge.hpp
+      mobile/android/StarAndroidPerformance.hpp
       mobile/ios/StarIosFileAccessBridge.hpp
     )
   SET (star_application_SOURCES ${star_application_SOURCES}
@@ -53,6 +54,7 @@ IF (STAR_PLATFORM_MOBILE)
     SET (star_application_SOURCES ${star_application_SOURCES}
         mobile/StarMobileAndroidGyro.cpp
         mobile/android/StarAndroidFileAccessBridge.cpp
+        mobile/android/StarAndroidPerformance.cpp
       )
   ENDIF ()
   IF (STAR_SYSTEM_IOS)

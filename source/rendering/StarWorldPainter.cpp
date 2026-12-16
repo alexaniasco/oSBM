@@ -16,7 +16,8 @@ WorldPainter::WorldPainter() {
 
   m_camera.setScreenSize({800, 600});
   m_camera.setCenterWorldPosition(Vec2F());
-  m_camera.setPixelRatio(Root::singleton().configuration()->get("zoomLevel").toFloat());
+  m_camera.setPixelRatio(Root::singleton().configuration()->get("zoomLevel").toFloat() * RenderZoomMultiplier);
+  m_appliedZoomMultiplier = RenderZoomMultiplier;
 
   m_highlightConfig = m_assets->json("/highlights.config");
   for (auto p : m_highlightConfig.get("highlightDirectives").iterateObject())
@@ -69,7 +70,14 @@ void WorldPainter::render(WorldRenderData& renderData, function<bool()> lightWai
   };
 #endif
   m_camera.setScreenSize(m_renderer->screenSize());
-  m_camera.setTargetPixelRatio(Root::singleton().configuration()->get("zoomLevel").toFloat());
+  float targetPixelRatio = Root::singleton().configuration()->get("zoomLevel").toFloat() * RenderZoomMultiplier;
+  if (m_appliedZoomMultiplier != RenderZoomMultiplier) {
+    // The canvas was resized together with this multiplier: snap instead of
+    // easing so the visible world area doesn't visibly pump.
+    m_appliedZoomMultiplier = RenderZoomMultiplier;
+    m_camera.setPixelRatio(targetPixelRatio);
+  }
+  m_camera.setTargetPixelRatio(targetPixelRatio);
 
   m_assets = Root::singleton().assets();
 
