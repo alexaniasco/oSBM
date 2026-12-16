@@ -116,7 +116,6 @@ void AndroidPerformance::requestDisplayFrameRate(float fps) {
     std::lock_guard<std::mutex> lock(s_displayMutex);
     if (std::fabs(fps - s_requestedFrameRate) < 0.01f)
       return;
-    s_requestedFrameRate = fps;
   }
 
   JNIEnv* env = reinterpret_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
@@ -125,11 +124,22 @@ void AndroidPerformance::requestDisplayFrameRate(float fps) {
   jclass cls = mainActivityClass(env);
   if (!cls)
     return;
+  bool sent = false;
   jmethodID method = env->GetStaticMethodID(cls, "setTargetFrameRate", "(F)V");
-  if (method)
+  if (method) {
     env->CallStaticVoidMethod(cls, method, (jfloat)fps);
-  clearJniException(env);
+    sent = !clearJniException(env);
+  } else {
+    clearJniException(env);
+  }
   env->DeleteLocalRef(cls);
+
+  // Only remember the rate once Java has it, so a failed request (activity
+  // not ready yet) is retried on the next call instead of being dropped.
+  if (sent) {
+    std::lock_guard<std::mutex> lock(s_displayMutex);
+    s_requestedFrameRate = fps;
+  }
 }
 
 void AndroidPerformance::touchHaptic() {

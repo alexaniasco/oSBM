@@ -12,6 +12,8 @@
 #include "StarProgressWidget.hpp"
 #include "StarFuelWidget.hpp"
 #include "StarButtonWidget.hpp"
+#include "StarScrollArea.hpp"
+#include "StarSliderBar.hpp"
 #include "StarTooltipLayout.hpp"
 #include "StarHudLayout.hpp"
 
@@ -852,6 +854,18 @@ float distanceToRect(RectI const& rect, Vec2I const& point) {
 // rounding cannot push it back outside. Keeping the finger's position (rather
 // than the rect's centre) matters for grids: a touch just below an inventory
 // lands in the nearest slot, not the middle one.
+// Controls the finger drags rather than taps: a slider's jog and a scroll
+// bar's thumb. Clamping their presses or moves would pin them in place.
+bool touchDragWidget(Widget const* widget) {
+  if (is<ScrollThumb>(widget))
+    return true;
+  if (is<ButtonWidget>(widget)) {
+    if (auto parent = widget->parent())
+      return is<SliderBarWidget>(parent);
+  }
+  return false;
+}
+
 Vec2I clampIntoRect(RectI const& rect, Vec2I const& point) {
   int xLow = rect.xMin() + 1, xHigh = std::max(xLow, rect.xMax() - 2);
   int yLow = rect.yMin() + 1, yHigh = std::max(yLow, rect.yMax() - 2);
@@ -912,19 +926,24 @@ Maybe<PaneManager::TouchTarget> PaneManager::findTouchTarget(Vec2I const& positi
   float bestScore = std::numeric_limits<float>::max();
   for (auto const& candidate : candidates) {
     auto button = dynamic_cast<ButtonWidget const*>(candidate.widget);
-    if (button && button->isDisabled())
-      continue;
+    bool disabled = button && button->isDisabled();
+    bool dragWidget = touchDragWidget(candidate.widget);
 
     float distance = distanceToRect(candidate.rect, position);
     if (distance <= 0.0f) {
       // Landed on a control: no resolving needed. Later candidates are deeper
       // or drawn above earlier ones, so the last hit is the one under the
-      // finger.
+      // finger. A disabled button or a dragged control still counts as a hit
+      // (a tap on a greyed-out button must not press its neighbour) but gets
+      // no target: nothing to hold the press on.
       exactHit = true;
-      best = TouchTarget{candidate.widget, candidate.rect, button != nullptr};
+      if (disabled || dragWidget)
+        best.reset();
+      else
+        best = TouchTarget{candidate.widget, candidate.rect, button != nullptr};
       continue;
     }
-    if (exactHit || distance > radius)
+    if (exactHit || disabled || dragWidget || distance > radius)
       continue;
 
     // Nearest control wins. Buttons are favoured slightly over other

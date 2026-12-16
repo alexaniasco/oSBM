@@ -4606,6 +4606,14 @@ private:
   }
 
   void runGameLoop() {
+#ifdef STAR_SYSTEM_ANDROID
+    // Leave the display the way the launcher expects it however the loop
+    // ends (normal exit or an exception): EGL interval 1, no ADPF session.
+    struct AndroidPacingReset {
+      MobilePlatform* platform;
+      ~AndroidPacingReset() { platform->resetAndroidPacing(); }
+    } androidPacingReset{this};
+#endif
     applyPerformanceSettings();
     m_updateTicker.reset();
     m_renderTicker.reset();
@@ -4861,12 +4869,20 @@ private:
     IosVsyncPacer::stop();
     m_iosLastVsyncFrame = 0;
 #endif
+  }
+
 #ifdef STAR_SYSTEM_ANDROID
+  void resetAndroidPacing() {
     AndroidPerformance::closeHintSession();
+    // 0 means never changed (EGL default 1); anything else may be off it.
+    if (m_androidSwapInterval != 0 && m_androidSwapInterval != 1)
+      SDL_GL_SetSwapInterval(1);
+    m_androidSwapInterval = 0;
     m_androidVsyncPaced = false;
     m_androidSettledFrames = 0;
-#endif
+    m_androidOverrunSince = 0.0;
   }
+#endif
 
 #ifdef STAR_SYSTEM_ANDROID
   // Display-synced frame pacing. When the frame cap divides the panel rate
@@ -4882,7 +4898,10 @@ private:
   // surface, which resets its interval to the EGL default of 1).
   void updateAndroidVsyncPacing(double now, double loopGap) {
     if (loopGap > 0.5) {
-      m_androidSwapInterval = 0;
+      // A long stall (backgrounding, a world load) may or may not have
+      // recreated the surface, so the real interval is unknown (-1) until set.
+      if (m_androidSwapInterval != 0)
+        m_androidSwapInterval = -1;
       m_androidSettledFrames = 0;
       m_androidVsyncPaced = false;
       m_androidNextRefreshPoll = 0.0;
@@ -4910,7 +4929,8 @@ private:
 
     // Never touch the interval unless pacing needs it; when it no longer
     // does, restore the EGL default.
-    int intervalToSet = wanted > 0 ? wanted : (m_androidSwapInterval > 1 ? 1 : m_androidSwapInterval);
+    // 0 = never changed (EGL default 1), -1 = unknown after a stall.
+    int intervalToSet = wanted > 0 ? wanted : (m_androidSwapInterval == 0 ? 0 : 1);
     if (intervalToSet > 0 && intervalToSet != m_androidSwapInterval) {
       if (SDL_GL_SetSwapInterval(intervalToSet)) {
         Logger::info("[vsync-pacing] swap interval {} (panel {:.1f} Hz, cap {:.0f})", intervalToSet, m_androidPanelRefresh, m_maxFrameRate);
