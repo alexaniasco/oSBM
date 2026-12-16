@@ -98,11 +98,10 @@ jobs:
       - name: Restore release signing keystore
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
-          # Public cert fingerprint of the key every published release is
-          # signed with (fingerprints are not secret). If the restored
-          # keystore doesn't produce this, fail here in seconds instead of
-          # shipping an APK existing users can't install over.
-          EXPECTED_SHA256: "6F:31:13:89:82:35:1C:A7:08:66:2C:36:B7:45:C2:9F:A6:E5:53:BB:88:5B:C9:DA:F3:C8:64:12:45:D0:D4:A5"
+          # Fork build (alexaniasco/oSBM): signed with this fork's own key,
+          # not the upstream release key. These APKs cannot be installed
+          # over official oSBM releases; do not merge this change upstream.
+          EXPECTED_SHA256: "F8:01:14:71:B0:D8:06:0F:B9:83:3B:65:87:72:87:42:2F:95:E8:0F:30:DF:43:85:B6:51:1B:F2:25:BD:0D:40"
         run: |
           if [ -z "${KEYSTORE_B64}" ]; then
             echo "ANDROID_DEBUG_KEYSTORE_B64 secret is not set; APKs would get a throwaway signature users cannot upgrade onto." >&2
