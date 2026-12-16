@@ -119,3 +119,20 @@ TEST(LauncherWindow, BorderlessModeSurvivesSizeNotifications) {
   SDL_DestroyWindow(window);
   SDL_Quit();
 }
+
+TEST(LauncherLocale, RegionalLocalesFallBackToTheirLanguage) {
+  EXPECT_EQ(StringList({"es_MX", "es"}), launcherLocaleFallbacks("es_MX"));
+  EXPECT_EQ(StringList({"es"}), launcherLocaleFallbacks("es"));
+  EXPECT_EQ(StringList({"zh_CN", "zh"}), launcherLocaleFallbacks("zh_CN"));
+  EXPECT_TRUE(launcherLocaleFallbacks("").empty());
+  EXPECT_EQ(String("es"), normalizeLauncherLocale(DefaultLauncherLocaleChoice));
+}
+
+TEST(LauncherLocale, SpanishTranslationCoversEveryEnglishKey) {
+  String langDir = File::relativeTo(File::dirName(__FILE__), "../application/mobile/android/host/app/src/main/assets/lang");
+  auto english = loadLauncherLangFile(File::relativeTo(langDir, "en_US.lang"));
+  auto spanish = loadLauncherLangFile(File::relativeTo(langDir, "es.lang"));
+  ASSERT_FALSE(english.empty());
+  for (auto const& pair : english)
+    EXPECT_TRUE(spanish.contains(pair.first)) << pair.first.utf8Ptr();
+}

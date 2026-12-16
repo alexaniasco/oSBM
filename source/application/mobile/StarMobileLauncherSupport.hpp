@@ -29,6 +29,11 @@ StringMap<String> loadLauncherLangFile(String const& path);
 String launcherTextStatic(String const& key, String const& fallback = {});
 String loadPreferredLauncherLocale();
 String resolveLauncherLocaleChoice(String const& localeChoice);
+// Lang file names to try for a locale, most specific first: "es_MX" falls
+// back to "es", so one translation serves every region of a language.
+StringList launcherLocaleFallbacks(String const& locale);
+// The language chosen on a fresh install (or when none was saved).
+extern char const* const DefaultLauncherLocaleChoice;
 std::vector<String> launcherCjkFontCandidates();
 bool samePath(String const& a, String const& b);
 bool filesMatch(String const& leftPath, String const& rightPath);
