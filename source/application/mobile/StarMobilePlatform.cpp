@@ -5384,6 +5384,18 @@ private:
         continue;
 
       Maybe<InputEvent> input;
+#ifdef STAR_SYSTEM_ANDROID
+      // A back KEY (navigation-bar button on some devices, keyboards, remotes)
+      // reaches the focused SDL view as AC_BACK instead of the predictive-back
+      // dispatcher; treat it like the back gesture: close the top window.
+      if ((event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP)
+          && (event.key.key == SDLK_AC_BACK || event.key.scancode == SDL_SCANCODE_AC_BACK)) {
+        if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat)
+          input.set(KeyDownEvent{Key::Escape, KeyMod::NoMod});
+        else if (event.type == SDL_EVENT_KEY_UP)
+          input.set(KeyUpEvent{Key::Escape});
+      } else
+#endif
       if (event.type == SDL_EVENT_KEY_DOWN && (!overlayEnabled || (!io->WantCaptureKeyboard || !io->WantTextInput)) && !event.key.repeat) {
         auto key = keyFromSdlKeyCode(event.key.key);
         if (!key)
