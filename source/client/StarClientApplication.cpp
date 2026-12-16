@@ -701,7 +701,14 @@ void ClientApplication::render() {
   auto& renderer = Application::renderer();
 
   renderer->setMultiSampling(config->get("antiAliasing").optBool().value(false) ? 4 : 0);
+#ifdef STAR_SYSTEM_FAMILY_MOBILE
+  // HDR in "main" only matters to post-process layers sampling it; without
+  // them the 8-bit screen clamps the result identically, and a half-float
+  // target doubles the blend bandwidth of every world fragment.
+  renderer->setMainHDR(config->get("hdr").optBool().value(true) && !m_postProcessLayers.empty());
+#else
   renderer->setMainHDR(config->get("hdr").optBool().value(true));
+#endif
   renderer->switchEffectConfig("interface");
 
 #if STAR_SYSTEM_ANDROID || STAR_SYSTEM_IOS
@@ -745,8 +752,39 @@ void ClientApplication::render() {
     // Previous frame's WorldStop left GPU textures in-flight through
     // finishFrame; drop them here, before this frame's paint.
     flushGpuAfterWorldLeave();
+#ifdef STAR_SYSTEM_FAMILY_MOBILE
+    if (!worldClient && m_worldHalfRes) {
+      // Left the world: menus/title render straight to the screen again.
+      renderer->setFrameBufferBypass("main", m_postProcessLayers.empty());
+      WorldRenderPixelSnap = 1.0f;
+      m_worldHalfRes = false;
+    }
+#endif
     if (worldClient) {
       auto totalStart = Time::monotonicMicroseconds();
+#ifdef STAR_SYSTEM_FAMILY_MOBILE
+      // Half-resolution world: at an even zoom every world pixel covers an
+      // even number of screen pixels, so drawing the world into a buffer of
+      // half the canvas size (camera grid snapped to 2 screen pixels) and
+      // blitting it back with a 2x NEAREST upscale is pixel-identical for
+      // the pixel art while shading a quarter of the fragments -- the world
+      // layers (overdrawn tiles, liquids, lightmap sampling) are most of the
+      // phone GPU's frame. The UI still renders at full resolution on top.
+      {
+        Vec2U canvas = renderer->screenSize();
+        float pixelRatio = m_worldPainter->camera().pixelRatio();
+        float halfRatio = pixelRatio / 2.0f;
+        bool halfRes = WorldHalfResAllowed
+            && m_postProcessLayers.empty()
+            && canvas[0] % 2 == 0 && canvas[1] % 2 == 0
+            && renderer->screenViewportSize() == canvas
+            && halfRatio >= 0.999f && fabs(halfRatio - round(halfRatio)) < 0.001f;
+        renderer->setFrameBufferScale("main", halfRes ? 0.5f : 1.0f);
+        renderer->setFrameBufferBypass("main", m_postProcessLayers.empty() && !halfRes);
+        WorldRenderPixelSnap = halfRes ? 2.0f : 1.0f;
+        m_worldHalfRes = halfRes;
+      }
+#endif
       renderer->switchEffectConfig("world");
 
       // Sub-tick render interpolation: frames rendered between sim ticks
@@ -827,7 +865,7 @@ void ClientApplication::render() {
       // saves a fullscreen blit + clear + render-target switch every frame
       // (significant on translated drivers and mobile tile GPUs).  Re-checked
       // every frame so enabling a post-process mod restores the intermediate.
-      renderer->setFrameBufferBypass("main", m_postProcessLayers.empty());
+      renderer->setFrameBufferBypass("main", m_postProcessLayers.empty() && !m_worldHalfRes);
 #endif
       auto size = Vec2F(renderer->screenSize());
       auto quad = renderFlatRect(RectF::withSize(size / -2, size), Vec4B::filled(0), 0.0f);
@@ -2258,8 +2296,8 @@ void ClientApplication::updateRunning(float dt) {
         // (their timers live inside a !ANDROID/!IOS block) and read 0 on
         // real devices.
         double ticks = 300.0;
-        Logger::info("[perf-fps] fps={:.1f} updateRate={:.1f} windowPaneOpen={} | avg/tick: universe={:.2f}ms ifaceUpd={:.2f}ms | render accum: snap={:.1f}ms paint={:.1f}ms ifaceRender={:.1f}ms",
-            app->renderFps(), app->updateRate(), windowPaneOpen,
+        Logger::info("[perf-fps] fps={:.1f} updateRate={:.1f} windowPaneOpen={} worldHalfRes={} | avg/tick: universe={:.2f}ms ifaceUpd={:.2f}ms | render accum: snap={:.1f}ms paint={:.1f}ms ifaceRender={:.1f}ms",
+            app->renderFps(), app->updateRate(), windowPaneOpen, m_worldHalfRes,
             s_phaseUniverseUs / 1e3 / ticks, s_phaseInterfaceUpdateUs / 1e3 / ticks,
             s_phaseSnapUs / 1e3 / ticks, s_phasePaintUs / 1e3 / ticks, s_phaseIfaceRenderUs / 1e3 / ticks);
         s_phaseUniverseUs = s_phaseInterfaceUpdateUs = 0;

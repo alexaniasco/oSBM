@@ -154,6 +154,12 @@ public:
   // (e.g. sky/background layers) into a reduced-resolution buffer.
   virtual bool switchFrameBuffer(String const& id) { return false; }
   virtual void setFrameBufferBypass(String const&, bool) {}
+  // Change a named framebuffer's size multiplier (relative to the screen
+  // size) at runtime; reallocates its storage only when the value changes.
+  virtual void setFrameBufferScale(String const&, float) {}
+  // Physical size the logical screen is presented at (differs from
+  // screenSize() when the platform renders a reduced canvas and upscales).
+  virtual Vec2U screenViewportSize() const { return screenSize(); }
   // Skip the next startFrame screen clear (caller guarantees full coverage).
   virtual void skipNextScreenClear() {}
   // Stretch-blit a named framebuffer's contents over the currently bound

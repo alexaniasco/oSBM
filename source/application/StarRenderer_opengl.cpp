@@ -89,6 +89,15 @@ void setTextureFiltering(TextureFiltering filtering) {
   }
 }
 
+// Same size or an exact whole-number magnification on both axes: nearest
+// filtering reproduces every source pixel as a crisp block (pixel art stays
+// pixel art), where linear would blur it.
+bool isIntegerUpscale(Vec2U src, Vec2U dst) {
+  if (src[0] == 0 || src[1] == 0 || dst[0] < src[0] || dst[1] < src[1])
+    return false;
+  return dst[0] % src[0] == 0 && dst[1] % src[1] == 0 && dst[0] / src[0] == dst[1] / src[1];
+}
+
 String normalizeShaderSource(String const& sourceText, GLenum type) {
   _unused(type);
   String adjusted = sourceText.trimBeg();
@@ -932,6 +941,22 @@ bool OpenGlRenderer::switchEffectConfig(String const& name) {
   return true;
 }
 
+void OpenGlRenderer::setFrameBufferScale(String const& id, float sizeMul) {
+  auto ptr = m_frameBuffers.ptr(id);
+  if (!ptr || (*ptr)->overrideSize || std::fabs((*ptr)->sizeMul - sizeMul) < 1e-4f)
+    return;
+  flushImmediatePrimitives();
+  (*ptr)->sizeMul = sizeMul;
+  // Unit 0 holds per-draw textures that renderBuffer rebinds every call;
+  // effect textures on the higher units must not be disturbed.
+  glActiveTexture(GL_TEXTURE0);
+  resizeGlFrameBuffer(**ptr);
+  if (m_currentFrameBuffer == *ptr) {
+    Vec2U fbViewport = (*ptr)->texture->textureSize;
+    glViewport(0, 0, fbViewport[0], fbViewport[1]);
+  }
+}
+
 void OpenGlRenderer::setFrameBufferBypass(String const& id, bool bypass) {
   if (bypass)
     m_frameBufferBypass.add(id);
@@ -1184,36 +1209,40 @@ void OpenGlRenderer::setScreenSize(Vec2U screenSize) {
     if (frameBuffer.second->overrideSize) {
       continue; // don't resize this one
     }
-    unsigned sizeDiv = frameBuffer.second->sizeDiv;
-    Vec2U textureSize = framebufferTextureSize(m_screenSize, sizeDiv, frameBuffer.second->sizeMul);
-    bool hdr = settingModeValue(frameBuffer.second->hdrMode,m_hdrSetting) && supportsHdrFramebuffers();
-    if (unsigned multisample = frameBuffer.second->multisample) {
-      auto internalFormat =  hdr ? GL_RGBA16F : GL_RGBA8;
-      
-      glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, frameBuffer.second->texture->glTextureId());
-      glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, multisample, internalFormat, textureSize[0], textureSize[1], GL_TRUE);
-      if (frameBuffer.second->hasAlt) {
-        glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, frameBuffer.second->altTexture->glTextureId());
-        glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, multisample, internalFormat, textureSize[0], textureSize[1], GL_TRUE);
-      }
-    } else {
-      auto format = frameBuffer.second->alpha ? GL_RGBA : GL_RGB;
-      auto internalFormat =  hdr ? 
-          (frameBuffer.second->alpha ? GL_RGBA16F : GL_RGB16F) :
-          (frameBuffer.second->alpha ? GL_RGBA8 : GL_RGB8);
-      auto type = hdr ? GL_FLOAT : GL_UNSIGNED_BYTE;
-      
-      glBindTexture(GL_TEXTURE_2D, frameBuffer.second->texture->glTextureId());
-      glTexImage2D(GL_TEXTURE_2D, 0, internalFormat, textureSize[0], textureSize[1], 0, format, type, NULL);
-      if (frameBuffer.second->hasAlt) {
-        glBindTexture(GL_TEXTURE_2D, frameBuffer.second->altTexture->glTextureId());
-        glTexImage2D(GL_TEXTURE_2D, 0, internalFormat, textureSize[0], textureSize[1], 0, format, type, NULL);
-      }
-    }
-    frameBuffer.second->texture->textureSize = textureSize;
-    if (frameBuffer.second->hasAlt)
-      frameBuffer.second->altTexture->textureSize = textureSize;
+    resizeGlFrameBuffer(*frameBuffer.second);
   }
+}
+
+void OpenGlRenderer::resizeGlFrameBuffer(GlFrameBuffer& frameBuffer) {
+  unsigned sizeDiv = frameBuffer.sizeDiv;
+  Vec2U textureSize = framebufferTextureSize(m_screenSize, sizeDiv, frameBuffer.sizeMul);
+  bool hdr = settingModeValue(frameBuffer.hdrMode,m_hdrSetting) && supportsHdrFramebuffers();
+  if (unsigned multisample = frameBuffer.multisample) {
+    auto internalFormat =  hdr ? GL_RGBA16F : GL_RGBA8;
+    
+    glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, frameBuffer.texture->glTextureId());
+    glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, multisample, internalFormat, textureSize[0], textureSize[1], GL_TRUE);
+    if (frameBuffer.hasAlt) {
+      glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, frameBuffer.altTexture->glTextureId());
+      glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, multisample, internalFormat, textureSize[0], textureSize[1], GL_TRUE);
+    }
+  } else {
+    auto format = frameBuffer.alpha ? GL_RGBA : GL_RGB;
+    auto internalFormat =  hdr ? 
+        (frameBuffer.alpha ? GL_RGBA16F : GL_RGB16F) :
+        (frameBuffer.alpha ? GL_RGBA8 : GL_RGB8);
+    auto type = hdr ? GL_FLOAT : GL_UNSIGNED_BYTE;
+    
+    glBindTexture(GL_TEXTURE_2D, frameBuffer.texture->glTextureId());
+    glTexImage2D(GL_TEXTURE_2D, 0, internalFormat, textureSize[0], textureSize[1], 0, format, type, NULL);
+    if (frameBuffer.hasAlt) {
+      glBindTexture(GL_TEXTURE_2D, frameBuffer.altTexture->glTextureId());
+      glTexImage2D(GL_TEXTURE_2D, 0, internalFormat, textureSize[0], textureSize[1], 0, format, type, NULL);
+    }
+  }
+  frameBuffer.texture->textureSize = textureSize;
+  if (frameBuffer.hasAlt)
+    frameBuffer.altTexture->textureSize = textureSize;
 }
 
 void OpenGlRenderer::setScreenViewportSize(Vec2U viewportSize) {
@@ -2363,7 +2392,7 @@ void OpenGlRenderer::blitGlFrameBuffer(RefPtr<GlFrameBuffer> const& frameBuffer,
   glBlitFramebuffer(
     0, 0, src[0], src[1],
     offset[0], offset[1], offset[0] + destination[0], offset[1] + destination[1],
-    GL_COLOR_BUFFER_BIT, scaled ? GL_LINEAR : GL_NEAREST
+    GL_COLOR_BUFFER_BIT, scaled && !isIntegerUpscale(src, destination) ? GL_LINEAR : GL_NEAREST
   );
 }
 

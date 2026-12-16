@@ -13,6 +13,14 @@ public:
 
   void setTargetPixelRatio(float targetPixelRatio);
   void setPixelRatio(float pixelRatio);
+  // Align the tile grid to multiples of this many screen pixels (default 1).
+  void setPixelSnap(float pixelSnap) {
+    pixelSnap = pixelSnap > 1.0f ? pixelSnap : 1.0f;
+    if (pixelSnap != m_pixelSnap) {
+      m_pixelSnap = pixelSnap;
+      setCenterWorldPosition(m_rawWorldCenter, true);
+    }
+  }
   float pixelRatio() const;
 
   void setWorldGeometry(WorldGeometry geometry);
@@ -49,6 +57,7 @@ private:
   WorldGeometry m_worldGeometry;
   Vec2U m_screenSize;
   float m_pixelRatio = 1.0f;
+  float m_pixelSnap = 1.0f;
   float m_targetPixelRatio = 1.0f;
   Vec2F m_worldCenter;
   Vec2F m_rawWorldCenter;

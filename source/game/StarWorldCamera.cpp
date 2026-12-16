@@ -28,6 +28,18 @@ void WorldCamera::setCenterWorldPosition(Vec2F position, bool force) {
 
   float ratio = TilePixels * m_pixelRatio;
 
+  if (m_pixelSnap > 1.0f) {
+    // Coarser grid (half-resolution world buffer): screen x of a world
+    // coordinate w is (w - center) * ratio + size / 2, so put center * ratio
+    // on the snap grid shifted by (size / 2) mod snap.
+    for (size_t i = 0; i < 2; ++i) {
+      float half = (float)m_screenSize[i] / 2.0f;
+      float shift = half - m_pixelSnap * floor(half / m_pixelSnap);
+      m_worldCenter[i] = (round((m_worldCenter[i] * ratio - shift) / m_pixelSnap) * m_pixelSnap + shift) / ratio;
+    }
+    return;
+  }
+
   if (m_screenSize[0] % 2 == 0)
     m_worldCenter[0] = round(m_worldCenter[0] * ratio) / ratio;
   else

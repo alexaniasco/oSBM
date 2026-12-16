@@ -1,19 +1,30 @@
 #version 140
 
+// GLES (phones): colour maths at mediump, which Mali/Adreno run at twice the
+// rate of highp; texture coordinates stay highp so large atlases do not
+// wobble. Uniforms shared with the vertex shader keep its (highp) precision.
+#ifdef GL_ES
+precision mediump float;
+precision mediump int;
+#define HP highp
+#else
+#define HP
+#endif
+
 uniform sampler2D texture0;
 uniform sampler2D texture1;
 uniform sampler2D texture2;
 uniform sampler2D texture3;
 uniform bool lightMapEnabled;
-uniform vec2 lightMapSize;
+uniform HP vec2 lightMapSize;
 uniform sampler2D lightMap;
 uniform float lightMapMultiplier;
 
-in vec2 fragmentTextureCoordinate;
+in HP vec2 fragmentTextureCoordinate;
 flat in int fragmentTextureIndex;
 in vec4 fragmentColor;
 in float fragmentLightMapMultiplier;
-in vec2 fragmentLightMapCoordinate;
+in HP vec2 fragmentLightMapCoordinate;
 
 out vec4 outColor;
 
@@ -27,7 +38,7 @@ vec4 cubic(float v) {
   return vec4(x, y, z, w);
 }
 
-vec4 bicubicSample(sampler2D tex, vec2 texcoord, vec2 texscale) {
+vec4 bicubicSample(sampler2D tex, HP vec2 texcoord, HP vec2 texscale) {
   texcoord = texcoord - vec2(0.5, 0.5);
 
   float fx = fract(texcoord.x);
@@ -55,10 +66,28 @@ vec4 bicubicSample(sampler2D tex, vec2 texcoord, vec2 texscale) {
     mix(sample1, sample0, sx), sy);
 }
 
-vec3 sampleLight(vec2 coord, vec2 scale) {
+#ifdef GL_ES
+// One bilinear fetch with smoothstep-shaped weights: continuous slopes
+// across lightmap texels like the bicubic below, at a quarter of the fetches
+// and a fraction of the maths. The world shader runs for every covered pixel
+// several times over (tile layers), so this is most of its cost on phones.
+vec4 smoothSample(sampler2D tex, HP vec2 texcoord, HP vec2 texscale) {
+  HP vec2 p = texcoord - 0.5;
+  HP vec2 i = floor(p);
+  HP vec2 f = p - i;
+  f = f * f * (3.0 - 2.0 * f);
+  return texture(tex, (i + 0.5 + f) * texscale);
+}
+#endif
+
+vec3 sampleLight(HP vec2 coord, HP vec2 scale) {
   //soften super bright lights a little
   const float threshold = 1.0;
+#ifdef GL_ES
+  vec3 rgb = smoothSample(lightMap, coord, scale).rgb;
+#else
   vec3 rgb = bicubicSample(lightMap, coord, scale).rgb;
+#endif
   vec3 lower = min(rgb, threshold);
   vec3 upper = max(rgb, threshold) - threshold;
   return lower + (upper / (vec3(1.) + upper));
@@ -80,7 +109,9 @@ void main() {
 
   vec4 finalColor = texColor * fragmentColor;
   float finalLightMapMultiplier = fragmentLightMapMultiplier * lightMapMultiplier;
-  if (texColor.a == 0.99607843137)
+  // Alpha 254 marks "fullbright, keep vertex alpha" texels. Compared with a
+  // tolerance: at mediump the exact float compare is not reliable.
+  if (abs(texColor.a - 0.99607843137) < 0.001)
     finalColor.a = fragmentColor.a;
   else if (lightMapEnabled && finalLightMapMultiplier > 0.0)
     finalColor.rgb *= sampleLight(fragmentLightMapCoordinate, 1.0 / lightMapSize) * finalLightMapMultiplier;

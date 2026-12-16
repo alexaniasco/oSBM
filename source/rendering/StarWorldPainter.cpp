@@ -47,6 +47,7 @@ void WorldPainter::setRenderInterpolationAlpha(float alpha) {
 
 void WorldPainter::setCameraPosition(WorldGeometry const& geometry, Vec2F const& position) {
   m_camera.setWorldGeometry(geometry);
+  m_camera.setPixelSnap(WorldRenderPixelSnap);
   m_camera.setCenterWorldPosition(position);
 }
 

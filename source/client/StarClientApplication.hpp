@@ -188,6 +188,8 @@ private:
   
   StringMap<PostProcessGroup> m_postProcessGroups;
   List<PostProcessLayer> m_postProcessLayers;
+  // Mobile: the world is being drawn into the half-resolution "main" buffer.
+  bool m_worldHalfRes = false;
   StringMap<size_t> m_labelledPostProcessLayers;
 
   // Valid if main app state == SinglePlayer

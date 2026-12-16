@@ -6,6 +6,8 @@ float GlobalTimescale = 1.0f;
 float GlobalTimestep = 1.0f / 60.0f;
 float ServerGlobalTimestep = 1.0f / 60.0f;
 float RenderZoomMultiplier = 1.0f;
+float WorldRenderPixelSnap = 1.0f;
+bool WorldHalfResAllowed = true;
 
 EnumMap<Direction> const DirectionNames{
   {Direction::Left, "left"},

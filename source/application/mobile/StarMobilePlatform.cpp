@@ -181,6 +181,7 @@ extern float GlobalTimestep;
 extern float ServerGlobalTimestep;
 // World zoom multiplier matching the thermal render-canvas scale.
 extern float RenderZoomMultiplier;
+extern bool WorldHalfResAllowed;
 
 // How far, in millimetres on the screen, a tap may land from an in-game
 // button and still press it. Android's minimum touch target is 48dp (about
@@ -1424,6 +1425,8 @@ private:
     m_perfVsyncPacing = config.queryBool("performance.vsyncPacing", true);
     m_perfInstrumentation = config.queryBool("performance.instrumentation", false);
     setPerfInstrumentation(m_perfInstrumentation);
+    m_perfWorldHalfRes = config.queryBool("performance.worldHalfRes", true);
+    WorldHalfResAllowed = m_perfWorldHalfRes;
     m_touchTargetAssist = config.queryBool("touchUi.targetAssist", true);
     m_touchHaptics = config.queryBool("touchUi.haptics", true);
     m_perfAssetCacheMB = std::max(0, (int)config.queryInt("performance.assetCacheMB", defaultAssetCacheMB()));
@@ -3158,6 +3161,18 @@ private:
       ImGui::TextDisabled("%s", launcherText("uiSettings.vsyncPacingHint",
           "Smoother motion. Turn off if the game stutters or crashes on your device.").utf8Ptr());
     }
+    // Half-resolution world rendering (see ClientApplication): pixel-exact at
+    // even zoom levels, a quarter of the world's GPU fill cost.
+    {
+      bool halfRes = m_perfWorldHalfRes;
+      if (ImGui::Checkbox(launcherText("uiSettings.worldHalfRes", "Efficient world rendering").utf8Ptr(), &halfRes)) {
+        m_perfWorldHalfRes = halfRes;
+        WorldHalfResAllowed = halfRes;
+        persistLauncherState(state);
+      }
+      ImGui::TextDisabled("%s", launcherText("uiSettings.worldHalfResHint",
+          "Draws the world at half resolution when the zoom is even (identical pixel art, much less GPU work and heat). The interface stays sharp.").utf8Ptr());
+    }
     // Performance logging ([perf-*] lines in starbound.log: frame phases,
     // per-pane costs, GL call volume and GPU time). Off by default: the
     // timing itself costs a little on every frame.
@@ -4282,6 +4297,7 @@ private:
         {"thermalGovernor", m_perfThermalGovernor},
         {"vsyncPacing", m_perfVsyncPacing},
         {"instrumentation", m_perfInstrumentation},
+        {"worldHalfRes", m_perfWorldHalfRes},
         {"assetCacheMB", m_perfAssetCacheMB},
         {"smallTextureAtlas", m_perfSmallTextureAtlas}
       }},
@@ -6023,6 +6039,7 @@ private:
   bool m_perfThermalGovernor = true;
   bool m_perfVsyncPacing = true;
   bool m_perfInstrumentation = false;
+  bool m_perfWorldHalfRes = true;
   // Touch assistance for in-game windows (see PaneManager::touchResolvedEvent).
   bool m_touchTargetAssist = true;
   bool m_touchHaptics = true;

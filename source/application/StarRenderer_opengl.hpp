@@ -113,6 +113,7 @@ public:
 
   bool switchEffectConfig(String const& name) override;
   void setFrameBufferBypass(String const& id, bool bypass) override;
+  void setFrameBufferScale(String const& id, float sizeMul) override;
   void skipNextScreenClear() override;
   bool switchFrameBuffer(String const& id) override;
   void blitFrameBufferToCurrent(String const& id) override;
@@ -156,7 +157,7 @@ public:
   // screenSize(), but mobile can render a smaller logical canvas and upscale it
   // into the fullscreen safe area.
   void setScreenViewportSize(Vec2U viewportSize);
-  Vec2U screenViewportSize() const { return m_screenViewportSize; }
+  Vec2U screenViewportSize() const override { return m_screenViewportSize; }
 
   // On iOS EAGL, FBO 0 is not the screen; SDL creates a custom FBO. Store it
   // here so startFrame/finishFrame/blit all render to the right target.
@@ -380,6 +381,7 @@ private:
 
   RefPtr<OpenGlRenderer::GlFrameBuffer> getGlFrameBuffer(String const& id);
   void blitGlFrameBuffer(RefPtr<OpenGlRenderer::GlFrameBuffer> const& frameBuffer, bool const& useAlt = false);
+  void resizeGlFrameBuffer(GlFrameBuffer& frameBuffer);
   void switchGlFrameBuffer(RefPtr<OpenGlRenderer::GlFrameBuffer> const& frameBuffer);
 
   Vec2U m_screenSize = {0, 0};

@@ -100,6 +100,13 @@ extern float ServerGlobalTimestep;
 // by the same factor keeps the visible world area (and the UI, whose scale
 // follows the canvas) unchanged, so only sharpness drops.
 extern float RenderZoomMultiplier;
+// Screen-pixel grid the world camera aligns the tile grid to. 1 normally; 2
+// while the mobile client renders the world into a half-resolution buffer
+// (see ClientApplication), so every world pixel lands on whole buffer pixels
+// and the 2x nearest upscale is pixel-exact.
+extern float WorldRenderPixelSnap;
+// Mobile launcher setting: allow the half-resolution world buffer.
+extern bool WorldHalfResAllowed;
 float const SystemWorldTimestep = 1.0f / 20.0f;
 
 size_t const WorldSectorSize = 32;

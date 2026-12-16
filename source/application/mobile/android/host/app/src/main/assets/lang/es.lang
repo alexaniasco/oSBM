@@ -329,5 +329,7 @@ credits.localization=Sunbrella114514: localización
 credits.linuxArm=lotigara (Ivan Davydov): soporte para Linux ARM
 credits.art=Ballefroide: arte y diseño de los controles táctiles (#65)
 credits.upstream=Basado en OpenStarbound y el trabajo de sus colaboradores. Starbound y sus recursos son de Chucklefish.
+uiSettings.worldHalfRes=Render eficiente del mundo
+uiSettings.worldHalfResHint=Dibuja el mundo a media resolución cuando el zoom es par: el pixel art se ve idéntico, con mucho menos trabajo de GPU y calor. La interfaz sigue nítida.
 uiSettings.perfInstrumentation=Registro de rendimiento
 uiSettings.perfInstrumentationHint=Escribe en el registro los tiempos de cada fotograma para diagnosticar bajones. Déjalo apagado al jugar.

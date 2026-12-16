@@ -1,11 +1,22 @@
 #version 140
 
+// GLES (phones): colour maths at mediump, which Mali/Adreno run at twice the
+// rate of highp; texture coordinates stay highp so large atlases do not
+// wobble. Uniforms shared with the vertex shader keep its (highp) precision.
+#ifdef GL_ES
+precision mediump float;
+precision mediump int;
+#define HP highp
+#else
+#define HP
+#endif
+
 uniform sampler2D texture0;
 uniform sampler2D texture1;
 uniform sampler2D texture2;
 uniform sampler2D texture3;
 
-in vec2 fragmentTextureCoordinate;
+in HP vec2 fragmentTextureCoordinate;
 flat in int fragmentTextureIndex;
 in vec4 fragmentColor;
 
