@@ -297,6 +297,18 @@ void MainInterface::openMerchantWindow(Json const& config, EntityId sourceEntity
     m_merchantWindow, Root::singleton().assets()->json("/interface.config:bringAdjacentWindowGap").toFloat());
 }
 
+void MainInterface::toggleCreativeMenu() {
+  if (m_creativeMenu && m_paneManager.isDisplayed(m_creativeMenu)) {
+    m_paneManager.dismissPane(m_creativeMenu);
+    return;
+  }
+  if (!m_client->mainPlayer()->isAdmin())
+    return;
+  if (!m_creativeMenu)
+    m_creativeMenu = make_shared<ScriptPane>(m_client, "/interface/opensb/creative/creative.config");
+  m_paneManager.displayPane(PaneLayer::Window, m_creativeMenu);
+}
+
 void MainInterface::togglePlainCraftingWindow() {
   m_paneManager.toggleRegisteredPane(MainInterfacePanes::CraftingPlain);
 

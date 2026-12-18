@@ -200,6 +200,12 @@ std::atomic_bool g_touchHapticsEnabled{true};
 std::atomic_uint g_mobileHotbarGroup{0};
 std::atomic_bool g_mobileFacingLeft{false};
 std::atomic_int g_mobileHudVisibilityRequest{0};
+// The player is an admin (the creative menu button shows), and a pending
+// press of that button for the client to open the menu.
+std::atomic_bool g_mobileAdmin{false};
+std::atomic_bool g_mobileCreativeMenuRequest{false};
+void setMobileAdmin(bool admin) { g_mobileAdmin.store(admin, std::memory_order_relaxed); }
+bool takeMobileCreativeMenuRequest() { return g_mobileCreativeMenuRequest.exchange(false, std::memory_order_relaxed); }
 int takeMobileHudVisibilityRequest() { return g_mobileHudVisibilityRequest.exchange(0, std::memory_order_relaxed); }
 void setMobileGameplayActive(bool active) {
   g_mobileGameplayActive.store(active, std::memory_order_relaxed);
@@ -237,7 +243,7 @@ int defaultAssetCacheMB() {
 #if defined(STAR_SYSTEM_SWITCH)
   return 128;
 #elif defined(STAR_SYSTEM_ANDROID) || defined(STAR_SYSTEM_IOS)
-  return 128;
+  return 0;
 #else
   return 0;
 #endif
@@ -264,7 +270,7 @@ struct LauncherModEntry {
 };
 
 struct LauncherUiConfig {
-  float scale = 1.0f;
+  float scale = 1.75f;
   std::array<float, 3> accentColor = {0.28f, 0.55f, 1.0f};
 };
 
@@ -831,10 +837,13 @@ private:
     SDL_SetMainReady();
 #endif
 #if defined(STAR_SYSTEM_ANDROID) || defined(STAR_SYSTEM_IOS)
-    // Declare all four orientations so SDL's platform orientation handler honours rotation.
     // Must be set before SDL_Init; platform manifests alone are not enough for
-    // SDL3 to request both portrait and landscape families.
+    // SDL3. Android plays in landscape only (either side); iOS keeps all four.
+#ifdef STAR_SYSTEM_ANDROID
+    SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+#else
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "Portrait PortraitUpsideDown LandscapeLeft LandscapeRight");
+#endif
 #endif
 #if defined(STAR_SYSTEM_ANDROID) || defined(STAR_SYSTEM_IOS) || defined(STAR_SYSTEM_SWITCH)
     // Synthesize mouse events from touch (and vice versa). On Switch this is
@@ -1400,7 +1409,7 @@ private:
     state.packedPakPath = config.optString("packedPakPath").value(""
     );
 
-    state.uiConfig.scale = std::clamp(config.queryFloat("launcherUi.scale", 1.0f), 0.75f, 1.75f);
+    state.uiConfig.scale = std::clamp(config.queryFloat("launcherUi.scale", 1.75f), 0.75f, 1.75f);
     if (auto accentColor = config.optQueryArray("launcherUi.accentColor")) {
       if (accentColor->size() >= 3) {
         state.uiConfig.accentColor = {
@@ -1421,7 +1430,7 @@ private:
 #else
     m_perfFpsCap = std::max(0, (int)config.queryInt("performance.fpsCap", 0));
 #endif
-    m_perfThermalGovernor = config.queryBool("performance.thermalGovernor", true);
+    m_perfThermalGovernor = config.queryBool("performance.thermalGovernor", false);
     m_perfVsyncPacing = config.queryBool("performance.vsyncPacing", true);
     m_perfInstrumentation = config.queryBool("performance.instrumentation", false);
     setPerfInstrumentation(m_perfInstrumentation);
@@ -1432,7 +1441,7 @@ private:
     m_perfAssetCacheMB = std::max(0, (int)config.queryInt("performance.assetCacheMB", defaultAssetCacheMB()));
     if (int cap = maxAssetCacheMB())
       m_perfAssetCacheMB = std::min(m_perfAssetCacheMB, cap);
-    m_perfSmallTextureAtlas = config.queryBool("performance.smallTextureAtlas", false);
+    m_perfSmallTextureAtlas = config.queryBool("performance.smallTextureAtlas", true);
     // Fill the whole panel by default, including the camera cutout's band.
     // Stored under a new key: builds before this default always wrote
     // fullscreenRender=false on launch, so reading that key would keep every
@@ -2229,7 +2238,8 @@ private:
   }
 
   void renderTouchActionCombo(LauncherState& state, char const* label, MobileTouchAction& action, String const& bufferId) {
-    if (action.kind == MobileTouchActionKind::BodyTech || action.kind == MobileTouchActionKind::TouchAimModeCycle || action.kind == MobileTouchActionKind::OverlayVisibilityCycle) {
+    if (action.kind == MobileTouchActionKind::BodyTech || action.kind == MobileTouchActionKind::TouchAimModeCycle
+        || action.kind == MobileTouchActionKind::OverlayVisibilityCycle || action.kind == MobileTouchActionKind::CreativeMenu) {
       ImGui::Text("%s: %s", label, actionName(action).utf8Ptr());
       return;
     }
@@ -4381,6 +4391,11 @@ private:
       {"controllerInput", false},
       {"defaultConfiguration", JsonObject{
         {"controllerInput", false},
+        // Tuned on a 20:9 phone: a 1440x960 request maps to a 1440x648
+        // canvas (even-sized for the half-resolution world) at zoom 3.
+        {"fullscreen", true},
+        {"fullscreenResolution", JsonArray{1440, 960}},
+        {"zoomLevel", 3.0f},
         {"mobile", JsonObject{
           {"touchControls", JsonObject{
             {"enabled", state.touchConfig.enabled},
@@ -5321,6 +5336,7 @@ private:
     bool gameplayActive = g_mobileGameplayActive.load(std::memory_order_relaxed);
     m_touchAdapter->setGameplayActive(gameplayActive);
     m_touchAdapter->setInterfaceObstructed(g_mobileInterfaceObstructed.load(std::memory_order_relaxed));
+    m_touchAdapter->setAdminActive(g_mobileAdmin.load(std::memory_order_relaxed));
     m_touchAdapter->setHotbarGroup(g_mobileHotbarGroup.load(std::memory_order_relaxed));
     m_touchAdapter->setFacingLeft(g_mobileFacingLeft.load(std::memory_order_relaxed));
     bool overlayEnabled = m_touchAdapter->overlayEnabled();
@@ -5443,6 +5459,8 @@ private:
     updateGyroInput();
     m_touchAdapter->endFrame();
     m_touchAdapter->appendGeneratedEvents(events);
+    if (m_touchAdapter->takeCreativeMenuRequest())
+      g_mobileCreativeMenuRequest.store(true, std::memory_order_relaxed);
     if (m_gamepadAdapter) {
       m_gamepadAdapter->endFrame();
       m_gamepadAdapter->appendGeneratedEvents(events);
@@ -6054,7 +6072,7 @@ private:
   int m_perfSimRate = 60; // simulation tick rate: 30 or 60
   int m_perfFpsCap = 0;   // rendered FPS cap; 0 = unlimited
   // Android: adaptive thermal governor and display-synced pacing toggles.
-  bool m_perfThermalGovernor = true;
+  bool m_perfThermalGovernor = false;
   bool m_perfVsyncPacing = true;
   bool m_perfInstrumentation = false;
   bool m_perfWorldHalfRes = true;
@@ -6083,7 +6101,7 @@ private:
   // Halve the atlas page dimension (4096 -> 2048): less memory wasted on
   // partly-filled atlas pages, at the cost of more pages and more texture
   // binds per frame.
-  bool m_perfSmallTextureAtlas = false;
+  bool m_perfSmallTextureAtlas = true;
   // Fullscreen rendering ignores safe-area insets: the game fills the whole
   // panel and the notch / camera cutout may overlap content. Default OFF so
   // existing installs keep the inset (letterboxed) behavior they have today.

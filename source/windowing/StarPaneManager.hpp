@@ -166,6 +166,9 @@ private:
   struct PaneRenderRecording {
     List<Renderer::RecordedSegment> segments;
     int64_t frame = 0;
+    // Where the pane was drawn; a pane that has moved since (being dragged)
+    // renders fresh instead of replaying, so it follows the finger every frame.
+    Vec2I origin;
   };
   HashMap<Pane*, PaneRenderRecording> m_paneRenderCache;
   int64_t m_paneRenderFrame = 0;

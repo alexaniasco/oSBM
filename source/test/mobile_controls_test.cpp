@@ -597,3 +597,29 @@ TEST(MobileControls, BodyTechKeepsTapEdgesOnSeparateSlowFramesAndStopsForWindows
   events.clear(); d.adapter.appendGeneratedEvents(events);
   EXPECT_TRUE(events.empty());
 }
+
+TEST(MobileControls, GameplayTapParksTheCursorHiddenAtTheCenter) {
+  TouchDriver d;
+  MobileTouchConfig config;
+  config.directTouchGestures = true;
+  config.directTouchGestureMode = DirectTouchGestureMode::Touchscreen;
+  d.adapter.setConfig(config);
+  d.adapter.setElements({});
+  d.adapter.setGameplayActive(true);
+  d.finger(SDL_EVENT_FINGER_DOWN, 1, 0.5f, 0.05f);
+  auto events = d.finger(SDL_EVENT_FINGER_UP, 1, 0.5f, 0.05f);
+  ASSERT_FALSE(events.empty());
+  auto move = events.last().ptr<MouseMoveEvent>();
+  ASSERT_TRUE(move);
+  EXPECT_FALSE(move->cursorVisible);
+  EXPECT_EQ(Vec2F(500, 250), move->mousePosition);
+
+  // With a window open the cursor stays where the finger left it.
+  d.adapter.setInterfaceObstructed(true);
+  d.finger(SDL_EVENT_FINGER_DOWN, 2, 0.5f, 0.05f);
+  events = d.finger(SDL_EVENT_FINGER_UP, 2, 0.5f, 0.05f);
+  EXPECT_FALSE(events.any([](auto const& e) {
+    auto m = e.template ptr<MouseMoveEvent>();
+    return m && !m->cursorVisible;
+  }));
+}

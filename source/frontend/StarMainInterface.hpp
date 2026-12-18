@@ -126,6 +126,8 @@ public:
   bool fixedCamera() const;
   bool hudVisible() const;
   void setHudVisible(bool visible = true);
+  // Mobile creative item menu (admins only); opens or closes it.
+  void toggleCreativeMenu();
 
   void warpToOrbitedWorld(bool deploy = false);
   void warpToOwnShip();
@@ -239,6 +241,7 @@ private:
   QuestTrackerPanePtr m_questTracker;
   ScriptPanePtr m_mmUpgrade;
   ScriptPanePtr m_collections;
+  ScriptPanePtr m_creativeMenu;
   Map<EntityId, PanePtr> m_interactionScriptPanes;
 
   StringMap<CanvasWidgetPtr> m_canvases;

@@ -528,7 +528,8 @@ void PaneManager::render() {
           if (auto cached = m_paneRenderCache.ptr(paneKey)) {
             bool freshTurn = m_windowReplay && replayInterval == 2
                 && (uint64_t)(m_paneRenderFrame + paneOrdinal) % 2 == 0;
-            if (m_forceReplay || (m_paneRenderFrame - cached->frame < replayInterval && !freshTurn)) {
+            bool moved = cached->origin != panePair.first->position() + panePair.first->drawingOffset();
+            if (m_forceReplay || (m_paneRenderFrame - cached->frame < replayInterval && !freshTurn && !moved)) {
               renderer->playPrimitiveRecording(cached->segments);
               replayed = true;
             }
@@ -537,7 +538,8 @@ void PaneManager::render() {
             bool recording = renderer->beginPrimitiveRecording();
             panePair.first->render(RectI(Vec2I(), windowSize()));
             if (recording)
-              m_paneRenderCache[paneKey] = PaneRenderRecording{renderer->endPrimitiveRecording(), m_paneRenderFrame};
+              m_paneRenderCache[paneKey] = PaneRenderRecording{renderer->endPrimitiveRecording(), m_paneRenderFrame,
+                  panePair.first->position() + panePair.first->drawingOffset()};
           }
         } else {
           panePair.first->render(RectI(Vec2I(), windowSize()));

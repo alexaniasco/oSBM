@@ -98,6 +98,13 @@ LuaCallbacks LuaBindings::makeRootCallbacks() {
     return getVariant(tilePosition.x(), tilePosition.y(), true, VariantTerrainLayerNames.getLeft(layer), variants);
   });
 
+  // Every registered item name, sorted (the mobile creative menu lists them).
+  callbacks.registerCallback("allItems", [root]() -> StringList {
+    auto items = root->itemDatabase()->allItems();
+    items.sort();
+    return StringList(std::move(items));
+  });
+
   callbacks.registerCallback("assetsByExtension", [root](String const& extension) -> CaseInsensitiveStringSet {
     return root->assets()->scanExtension(extension);
   });

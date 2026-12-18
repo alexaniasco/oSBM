@@ -129,41 +129,9 @@ public final class MainActivity extends SDLActivity {
 
     @Override
     public void setOrientationBis(int w, int h, boolean resizable, String hint) {
-        if (w <= 1 || h <= 1) {
-            return;
-        }
-
-        boolean allowLandscapeLeft = hint.contains("LandscapeLeft");
-        boolean allowLandscapeRight = hint.contains("LandscapeRight");
-        boolean allowPortrait = hint.contains("Portrait ") || hint.endsWith("Portrait");
-        boolean allowPortraitUpsideDown = hint.contains("PortraitUpsideDown");
-        boolean allowLandscapeFamily = allowLandscapeLeft || allowLandscapeRight;
-        boolean allowPortraitFamily = allowPortrait || allowPortraitUpsideDown;
-
-        int requestedOrientation;
-        if (allowLandscapeFamily && allowPortraitFamily) {
-            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_USER;
-        } else if (allowLandscapeFamily) {
-            requestedOrientation = allowLandscapeLeft && allowLandscapeRight
-                ? ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE
-                : allowLandscapeLeft
-                    ? ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-                    : ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE;
-        } else if (allowPortraitFamily) {
-            requestedOrientation = allowPortrait && allowPortraitUpsideDown
-                ? ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
-                : allowPortrait
-                    ? ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                    : ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT;
-        } else if (resizable) {
-            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_USER;
-        } else {
-            requestedOrientation = w > h
-                ? ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE
-                : ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT;
-        }
-
-        setRequestedOrientation(requestedOrientation);
+        // The game is landscape-only: either landscape side, never portrait,
+        // whatever orientation hint SDL passes along.
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE);
     }
 
     @Override

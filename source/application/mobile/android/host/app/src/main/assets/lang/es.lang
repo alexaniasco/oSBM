@@ -160,6 +160,7 @@ touchAction.gyroToggle=Activar/desactivar giroscopio
 touchAction.none=Ninguna
 touchAction.aimMode=Cambiar modo de apuntado táctil
 touchAction.visibility=Cambiar visibilidad de controles
+touchAction.creativeMenu=Menú creativo (admin)
 touchAction.bodyTech=Impulso / tecnología corporal
 touchActionChoice.leftHandMouseLeft=Mano izquierda / clic izquierdo
 touchActionChoice.rightHandMouseRight=Mano derecha / clic derecho

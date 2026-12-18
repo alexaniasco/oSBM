@@ -46,6 +46,8 @@ enum class MobileTouchActionKind {
   BodyTech,
   TouchAimModeCycle,
   OverlayVisibilityCycle,
+  // Opens the creative item menu; the button only shows for admins.
+  CreativeMenu,
   None
 };
 
@@ -231,6 +233,9 @@ public:
   void setConfig(MobileTouchConfig config);
   void setGameplayActive(bool active);
   void setInterfaceObstructed(bool obstructed);
+  void setAdminActive(bool admin);
+  // True once after the creative menu button was pressed.
+  bool takeCreativeMenuRequest();
   void setHotbarGroup(unsigned group);
   void setFacingLeft(bool left);
   void setTextureLoader(std::function<uintptr_t(String const&)> loader);

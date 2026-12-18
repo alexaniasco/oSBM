@@ -86,6 +86,8 @@ String actionName(MobileTouchAction const& action) {
       return launcherTextStatic("touchAction.aimMode", "Cycle touch aim mode");
     case MobileTouchActionKind::OverlayVisibilityCycle:
       return launcherTextStatic("touchAction.visibility", "Cycle controls visibility");
+    case MobileTouchActionKind::CreativeMenu:
+      return launcherTextStatic("touchAction.creativeMenu", "Creative menu (admin)");
     case MobileTouchActionKind::ActionWheel:
       return launcherTextStatic("gamepadAction.actionWheel", "Action Wheel");
     case MobileTouchActionKind::InventoryWheel:
@@ -247,36 +249,65 @@ std::vector<MobileTouchElement> defaultTouchElements(bool revamped) {
       button(std::move(id), std::move(label), position, std::move(action), std::move(sprite), mode);
       elements.back().enabled = false;
     };
-    spare("hotbarPrevious", "Previous slot", {0.120f, 0.62f}, wheelAction(true), "cyclehotbar_left", single);
-    spare("hotbarNext", "Next slot", {0.120f, 0.82f}, wheelAction(false), "cyclehotbar_right", single);
-    spare("leftHand", "Left hand", {0.420f, 0.62f}, mouseAction(MouseButton::Left), "leftmouse");
-    spare("rightHand", "Right hand", {0.420f, 0.82f}, mouseAction(MouseButton::Right), "rightmouse");
-    secondary("shift", "Walk / precise mining", {0.181f, 0.47f}, keyAction(Key::LShift), "shifttoggle", MobileTouchPressMode::Toggle);
-    secondary("freelook", "Look around", {0.240f, 0.445f}, keyAction(Key::LCtrl), "freelook", MobileTouchPressMode::Hold);
+    spare("hotbarPrevious", "Previous slot", {0.120f, 0.620f}, wheelAction(true), "cyclehotbar_left", single);
+    spare("hotbarNext", "Next slot", {0.120f, 0.820f}, wheelAction(false), "cyclehotbar_right", single);
+    spare("leftHand", "Left hand", {0.420f, 0.620f}, mouseAction(MouseButton::Left), "leftmouse");
+    spare("rightHand", "Right hand", {0.420f, 0.820f}, mouseAction(MouseButton::Right), "rightmouse");
+    secondary("shift", "Walk / precise mining", {0.038f, 0.573f}, keyAction(Key::LShift), "shifttoggle", MobileTouchPressMode::Toggle);
+    secondary("freelook", "Look around", {0.083f, 0.450f}, keyAction(Key::LCtrl), "freelook", MobileTouchPressMode::Hold);
     MobileTouchAction aimMode; aimMode.kind = MobileTouchActionKind::TouchAimModeCycle;
-    secondary("aimMode", "Aim mode", {0.300f, 0.445f}, aimMode, "cyclestick_left", single);
-    secondary("hotbarGroup", "Swap hotbars", {0.359f, 0.47f}, keyAction(Key::X), "cyclehotbar_1", single);
+    secondary("aimMode", "Aim mode", {0.165f, 0.414f}, aimMode, "cyclestick_left", single);
+    secondary("hotbarGroup", "Swap hotbars", {0.247f, 0.440f}, keyAction(Key::X), "cyclehotbar_1", single);
     MobileTouchAction visibility; visibility.kind = MobileTouchActionKind::OverlayVisibilityCycle;
-    secondary("hideUI", "Show / hide controls", {0.035f, 0.73f}, visibility, "hideUI", single);
-    secondary("pause", "Pause", {0.035f, 0.84f}, keyAction(Key::Escape), "pause", single);
-    secondary("chat", "Chat", {0.035f, 0.945f}, keyAction(Key::Return), "chat", single);
-    button("aimHotbarPrevious", "Previous slot", {0.800f, 0.27f}, wheelAction(true), "cyclehotbar_left", single, true);
-    button("aimHotbarNext", "Next slot", {0.875f, 0.27f}, wheelAction(false), "cyclehotbar_right", single, true);
-    button("aimLeftHand", "Left hand", {0.802f, 0.495f}, mouseAction(MouseButton::Left), "leftmouse", MobileTouchPressMode::Hold, true);
-    button("aimRightHand", "Right hand", {0.759f, 0.610f}, mouseAction(MouseButton::Right), "rightmouse", MobileTouchPressMode::Hold, true);
-    button("jump", "Jump", {0.749f, 0.758f}, keyAction(Key::Space), "jump", MobileTouchPressMode::Hold, true);
+    secondary("hideUI", "Show / hide controls", {0.344f, 0.928f}, visibility, "hideUI", single);
+    secondary("pause", "Pause", {0.030f, 0.805f}, keyAction(Key::Escape), "pause", single);
+    secondary("chat", "Chat", {0.030f, 0.906f}, keyAction(Key::Return), "chat", single);
+    button("aimHotbarPrevious", "Previous slot", {0.970f, 0.908f}, wheelAction(true), "cyclehotbar_left", single, true);
+    button("aimHotbarNext", "Next slot", {0.970f, 0.760f}, wheelAction(false), "cyclehotbar_right", single, true);
+    button("aimLeftHand", "Left hand", {0.748f, 0.418f}, mouseAction(MouseButton::Left), "leftmouse", MobileTouchPressMode::Hold, true);
+    button("aimRightHand", "Right hand", {0.701f, 0.571f}, mouseAction(MouseButton::Right), "rightmouse", MobileTouchPressMode::Hold, true);
+    button("jump", "Jump", {0.838f, 0.339f}, keyAction(Key::Space), "jump", MobileTouchPressMode::Hold, true);
     MobileTouchAction dash; dash.kind = MobileTouchActionKind::BodyTech;
-    button("tech", "Dash / body tech", {0.777f, 0.894f}, dash, "bodytech", single, true);
-    button("headTech", "Head tech", {0.870f, 0.449f}, keyAction(Key::F), "headtech", MobileTouchPressMode::Hold, true);
-    button("interact", "E", {0.961f, 0.539f}, keyAction(Key::E), "buttonempty", single, true);
+    button("tech", "Dash / body tech", {0.720f, 0.934f}, dash, "bodytech", single, true);
+    button("headTech", "Head tech", {0.699f, 0.755f}, keyAction(Key::F), "headtech", MobileTouchPressMode::Hold, true);
+    button("interact", "E", {0.941f, 0.465f}, keyAction(Key::E), "buttonempty", single, true);
+    MobileTouchAction creative; creative.kind = MobileTouchActionKind::CreativeMenu;
+    button("creative", "+", {0.430f, 0.928f}, creative, "buttonempty", single);
+    // Sizes tuned on device (layout v4 defaults).
+    for (auto [id, size] : std::initializer_list<std::pair<char const*, float>>{
+        {"hotbarPrevious", 1.050f},
+        {"hotbarNext", 1.050f},
+        {"leftHand", 1.050f},
+        {"rightHand", 1.050f},
+        {"shift", 0.636f},
+        {"freelook", 0.454f},
+        {"aimMode", 1.068f},
+        {"hotbarGroup", 1.004f},
+        {"hideUI", 0.850f},
+        {"pause", 0.648f},
+        {"chat", 0.684f},
+        {"aimHotbarPrevious", 1.050f},
+        {"aimHotbarNext", 1.050f},
+        {"aimLeftHand", 1.297f},
+        {"aimRightHand", 1.266f},
+        {"jump", 1.416f},
+        {"tech", 0.717f},
+        {"headTech", 0.765f},
+        {"interact", 1.400f},
+        {"creative", 0.850f},
+      }) {
+      for (auto& element : elements)
+        if (element.id == id)
+          element.size = size;
+    }
     // Buttons take priority over the sticks' generous acquisition areas.
     for (bool aim : {false, true}) {
       MobileTouchElement stick;
       stick.id = aim ? "aimJoystick" : "joystick";
       stick.label = aim ? "Aim" : "Move";
       stick.kind = aim ? MobileTouchElementKind::AimJoystick : MobileTouchElementKind::Joystick;
-      stick.position = {aim ? 0.87f : 0.27f, 0.72f};
-      stick.size = 2.5f;
+      stick.position = aim ? Vec2F{0.833f, 0.672f} : Vec2F{0.167f, 0.679f};
+      stick.size = aim ? 2.311f : 2.168f;
       stick.sprite = aim ? "joystick_mouse" : "joystick_move";
       stick.hideWhenWindowsOpen = aim;
       elements.push_back(std::move(stick));
@@ -435,6 +466,8 @@ Json jsonFromTouchAction(MobileTouchAction const& action) {
     return JsonObject{{"type", "touchAimModeCycle"}};
   if (action.kind == MobileTouchActionKind::OverlayVisibilityCycle)
     return JsonObject{{"type", "overlayVisibilityCycle"}};
+  if (action.kind == MobileTouchActionKind::CreativeMenu)
+    return JsonObject{{"type", "creativeMenu"}};
   if (action.kind == MobileTouchActionKind::None)
     return JsonObject{{"type", "none"}};
   return JsonObject{{"type", "key"}, {"key", KeyNames.getRight(action.key)}};
@@ -468,6 +501,11 @@ MobileTouchAction touchActionFromJson(Json const& json, MobileTouchAction def) {
   if (type == "touchAimModeCycle" || type == "overlayVisibilityCycle") {
     MobileTouchAction action;
     action.kind = type == "touchAimModeCycle" ? MobileTouchActionKind::TouchAimModeCycle : MobileTouchActionKind::OverlayVisibilityCycle;
+    return action;
+  }
+  if (type == "creativeMenu") {
+    MobileTouchAction action;
+    action.kind = MobileTouchActionKind::CreativeMenu;
     return action;
   }
   if (type.equals("none", String::CaseInsensitive))
@@ -746,6 +784,8 @@ public:
   }
 
   void setHudVisibilityHandler(std::function<void(bool)> handler) { m_hudVisibilityHandler = std::move(handler); }
+  void setAdminActive(bool admin) { m_adminActive = admin; }
+  bool takeCreativeMenuRequest() { return std::exchange(m_creativeMenuRequested, false); }
 
   void setTextureLoader(std::function<uintptr_t(String const&)> loader) {
     m_textureLoader = std::move(loader);
@@ -1110,6 +1150,8 @@ public:
 private:
   bool elementVisible(MobileTouchElement const& element) const {
     if (!element.enabled)
+      return false;
+    if (element.action.kind == MobileTouchActionKind::CreativeMenu && (!m_adminActive || !m_gameplayActive))
       return false;
     if (!m_config.revamped)
       return true;
@@ -1578,7 +1620,33 @@ private:
         break;
     }
 
+    // Touchpad mode keeps its cursor where the swipes left it.
+    bool parkCursor = !canceled && m_gameplayActive && !m_interfaceObstructed
+        && m_config.directTouchGestureMode != DirectTouchGestureMode::Touchpad
+        && (ptr->role == FingerRole::UiPointer || ptr->role == FingerRole::Aim || ptr->role == FingerRole::SuppressedTap);
     m_fingers.remove(finger);
+    if (parkCursor)
+      parkCursorIfIdle();
+  }
+
+  // In gameplay a lifted finger leaves no hover behind: once nothing points
+  // any more, the cursor returns to the screen center (the player) hidden, so
+  // a tap on a hotbar item doesn't leave its tooltip open. Holding a finger
+  // still over an item still shows the tooltip after the hover delay.
+  void parkCursorIfIdle() {
+    if (m_aimJoystickActive || m_primaryHeld || m_secondaryHeld)
+      return;
+    for (auto const& pair : m_fingers) {
+      FingerRole role = pair.second.role;
+      if (role == FingerRole::UiPointer || role == FingerRole::Aim || role == FingerRole::SecondaryHold)
+        return;
+    }
+    Vec2F center = canvasSize() * 0.5f;
+    m_cursorInputPosition = toInputSpace(center);
+    m_hasCursorInputPosition = true;
+    m_aimJoystickTarget = center;
+    m_hasAimJoystickTarget = true;
+    emitEvent(MouseMoveEvent{{0, 0}, m_cursorInputPosition, false});
   }
 
   void cancelFinger(uint64_t finger) {
@@ -1861,6 +1929,10 @@ private:
 
   void pressActionButton(MobileTouchElement const& element) {
     m_heldElements.add(element.id);
+    if (element.action.kind == MobileTouchActionKind::CreativeMenu) {
+      m_creativeMenuRequested = true;
+      return;
+    }
     if (element.action.kind == MobileTouchActionKind::BodyTech) {
       if (!m_dashActive) {
         // Suspend this stick's held direction so the tech sees two taps.
@@ -2257,6 +2329,8 @@ private:
   std::function<void(bool)> m_hudVisibilityHandler;
   std::function<uintptr_t(String const&)> m_textureLoader;
   bool m_interfaceObstructed = false;
+  bool m_adminActive = false;
+  bool m_creativeMenuRequested = false;
   bool m_facingLeft = false;
   bool m_dashActive = false;
   Key m_dashKey = Key::D;
@@ -2894,6 +2968,8 @@ void MobileTouchInputAdapter::setTextureLoader(std::function<uintptr_t(String co
 void MobileTouchInputAdapter::setFacingLeft(bool left) { m_impl->setFacingLeft(left); }
 void MobileTouchInputAdapter::setHotbarGroup(unsigned group) { m_impl->setHotbarGroup(group); }
 void MobileTouchInputAdapter::setInterfaceObstructed(bool obstructed) { m_impl->setInterfaceObstructed(obstructed); }
+void MobileTouchInputAdapter::setAdminActive(bool admin) { m_impl->setAdminActive(admin); }
+bool MobileTouchInputAdapter::takeCreativeMenuRequest() { return m_impl->takeCreativeMenuRequest(); }
 void MobileTouchInputAdapter::setGyroAvailable(bool available) { m_impl->setGyroAvailable(available); }
 void MobileTouchInputAdapter::setElements(std::vector<MobileTouchElement> elements) { m_impl->setElements(std::move(elements)); }
 void MobileTouchInputAdapter::beginFrame() { m_impl->beginFrame(); }
