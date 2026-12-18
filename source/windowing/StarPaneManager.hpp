@@ -78,6 +78,9 @@ public:
   bool keyboardCapturedForTextInput() const;
 
   bool sendInputEvent(InputEvent const& event);
+  // The cursor was hidden away (a touch ended): close any tooltip and stop
+  // timing the hover, so nothing pops up where the finger was.
+  void cursorHidden(InputEvent const& event);
 
   // Invalidate retained UI after a pane rebuilds its widget geometry.
   void invalidatePane(Pane* pane);
@@ -171,6 +174,8 @@ private:
     Vec2I origin;
   };
   HashMap<Pane*, PaneRenderRecording> m_paneRenderCache;
+  // Set by cursorHidden until the cursor moves visibly again: no tooltips.
+  bool m_cursorHidden = false;
   int64_t m_paneRenderFrame = 0;
   bool m_forceReplay = false;
   uint64_t m_displayedPanesVersion = 0;

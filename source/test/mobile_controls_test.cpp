@@ -598,7 +598,7 @@ TEST(MobileControls, BodyTechKeepsTapEdgesOnSeparateSlowFramesAndStopsForWindows
   EXPECT_TRUE(events.empty());
 }
 
-TEST(MobileControls, GameplayTapParksTheCursorHiddenAtTheCenter) {
+TEST(MobileControls, GameplayTapHidesTheCursorWhereItWas) {
   TouchDriver d;
   MobileTouchConfig config;
   config.directTouchGestures = true;
@@ -612,7 +612,8 @@ TEST(MobileControls, GameplayTapParksTheCursorHiddenAtTheCenter) {
   auto move = events.last().ptr<MouseMoveEvent>();
   ASSERT_TRUE(move);
   EXPECT_FALSE(move->cursorVisible);
-  EXPECT_EQ(Vec2F(500, 250), move->mousePosition);
+  // Kept at the finger, so the aim does not turn.
+  EXPECT_EQ(Vec2F(500, 475), move->mousePosition);
 
   // With a window open the cursor stays where the finger left it.
   d.adapter.setInterfaceObstructed(true);

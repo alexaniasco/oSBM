@@ -339,8 +339,10 @@ bool MainInterface::handleInputEvent(InputEvent const& event) {
     m_cursorScreenIPos = Vec2I::round(m_cursorScreenPos = mouseMove->mousePosition);
     m_cursorVisible = mouseMove->cursorVisible;
     m_mobileDirectionalAimActive = false;
-    if (!mouseMove->cursorVisible)
+    if (!mouseMove->cursorVisible) {
+      m_paneManager.cursorHidden(event);
       return false;
+    }
   }
 
   if (auto actionWheel = event.ptr<ActionWheelEvent>())

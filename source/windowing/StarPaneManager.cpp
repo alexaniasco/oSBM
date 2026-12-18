@@ -285,6 +285,18 @@ bool PaneManager::keyboardCapturedForTextInput() const {
   return false;
 }
 
+void PaneManager::cursorHidden(InputEvent const& event) {
+  if (auto pos = m_context->mousePosition(event))
+    m_tooltipLastMousePos = *pos;
+  m_cursorHidden = true;
+  m_tooltipShowTimer.reset();
+  if (m_activeTooltip) {
+    dismiss(m_activeTooltip);
+    m_activeTooltip.reset();
+    m_tooltipParentPane.reset();
+  }
+}
+
 bool PaneManager::sendInputEvent(InputEvent const& event) {
   if (auto navigation = event.ptr<UiNavigationEvent>())
     return handleUiNavigation(navigation->direction);
@@ -317,6 +329,7 @@ bool PaneManager::sendInputEvent(InputEvent const& event) {
     }
 
     m_tooltipLastMousePos = *m_context->mousePosition(event);
+    m_cursorHidden = false;
 
     for (auto const& layerPair : m_displayedPanes) {
       for (auto const& panePair : layerPair.second) {
@@ -589,7 +602,7 @@ void PaneManager::update(float dt) {
     }
 
     m_tooltipShowTimer.reset();
-    if (newTooltipParentPane) {
+    if (newTooltipParentPane && !m_cursorHidden) {
       if (auto tooltip = newTooltipParentPane->createTooltip(panePosition(newTooltipParentPane, m_tooltipLastMousePos))) {
         m_activeTooltip = std::move(tooltip);
         m_tooltipParentPane = std::move(newTooltipParentPane);

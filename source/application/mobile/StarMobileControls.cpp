@@ -1621,19 +1621,21 @@ private:
     }
 
     // Touchpad mode keeps its cursor where the swipes left it.
-    bool parkCursor = !canceled && m_gameplayActive && !m_interfaceObstructed
+    bool hideCursor = !canceled && m_gameplayActive && !m_interfaceObstructed
         && m_config.directTouchGestureMode != DirectTouchGestureMode::Touchpad
         && (ptr->role == FingerRole::UiPointer || ptr->role == FingerRole::Aim || ptr->role == FingerRole::SuppressedTap);
     m_fingers.remove(finger);
-    if (parkCursor)
-      parkCursorIfIdle();
+    if (hideCursor)
+      hideCursorIfIdle();
   }
 
   // In gameplay a lifted finger leaves no hover behind: once nothing points
-  // any more, the cursor returns to the screen center (the player) hidden, so
-  // a tap on a hotbar item doesn't leave its tooltip open. Holding a finger
-  // still over an item still shows the tooltip after the hover delay.
-  void parkCursorIfIdle() {
+  // any more the cursor is hidden where it is, which also closes and holds
+  // off tooltips, so a tap on a hotbar item doesn't leave its tooltip open.
+  // Holding a finger still over an item still shows it after the hover delay.
+  // The position is kept: moving it would turn the aim (a tap on the world
+  // fired toward the screen center instead of the finger).
+  void hideCursorIfIdle() {
     if (m_aimJoystickActive || m_primaryHeld || m_secondaryHeld)
       return;
     for (auto const& pair : m_fingers) {
@@ -1641,11 +1643,8 @@ private:
       if (role == FingerRole::UiPointer || role == FingerRole::Aim || role == FingerRole::SecondaryHold)
         return;
     }
-    Vec2F center = canvasSize() * 0.5f;
-    m_cursorInputPosition = toInputSpace(center);
-    m_hasCursorInputPosition = true;
-    m_aimJoystickTarget = center;
-    m_hasAimJoystickTarget = true;
+    if (!m_hasCursorInputPosition)
+      return;
     emitEvent(MouseMoveEvent{{0, 0}, m_cursorInputPosition, false});
   }
 
