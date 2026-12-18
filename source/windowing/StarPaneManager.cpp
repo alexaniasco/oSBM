@@ -144,8 +144,12 @@ void PaneManager::fitPaneToWindow(PanePtr const& pane) {
   // whole screen in interface units.
   Vec2F window(windowSize());
   float oldScale = pane->renderScale();
-  float preferred = pane->mobilePreferredScale() > 0.0f ? pane->mobilePreferredScale() : MobileWindowPreferredScale;
-  float newScale = mobileWindowFitScale(window, Vec2F(pane->size()), m_context->interfaceScale(), preferred);
+  // A window asking for its own scale (the landscape inventory fills the
+  // screen height) gets exactly what fits: aligning to whole pixels would
+  // give up to 15% of it back.
+  bool custom = pane->mobilePreferredScale() > 0.0f;
+  float preferred = custom ? pane->mobilePreferredScale() : MobileWindowPreferredScale;
+  float newScale = mobileWindowFitScale(window, Vec2F(pane->size()), m_context->interfaceScale(), preferred, !custom);
   bool freeFloating = pane->anchor() == PaneAnchor::None;
   if (newScale != oldScale) {
     // Positions are in the pane's own (render-scaled) units; keep the pane's
@@ -1059,6 +1063,20 @@ Maybe<InputEvent> PaneManager::touchResolvedEvent(InputEvent const& event, bool&
   if (release)
     m_touchTarget.reset();
   return result;
+}
+
+List<RectF> PaneManager::windowScreenRects() const {
+  List<RectF> rects;
+  float interfaceScale = m_context->interfaceScale();
+  for (auto layer : {PaneLayer::Window, PaneLayer::ModalWindow}) {
+    if (auto panes = m_displayedPanes.ptr(layer)) {
+      for (auto const& pair : *panes) {
+        if (pair.first->active())
+          rects.append(RectF(pair.first->screenBoundRect()).scaled(pair.first->renderScale() * interfaceScale));
+      }
+    }
+  }
+  return rects;
 }
 
 Vec2I PaneManager::windowSize() const {

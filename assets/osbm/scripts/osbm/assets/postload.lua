@@ -45,6 +45,17 @@ local function contentWidth(img)
   return size[1]
 end
 
+-- Rows of drop shadow under the window art: translucent bottom rows of the
+-- footer, measured down its middle column.
+local function shadowRows(footer)
+  local size = footer:size()
+  local rows = 0
+  while rows < size[2] and (footer:get(size[1] // 2, rows)[4] or 255) < 128 do
+    rows = rows + 1
+  end
+  return rows
+end
+
 local function landscapeBackground(background, layout, out)
   local pieces, sources = {}, {}
   for _, key in ipairs({"fileFooter", "fileBody", "fileHeader"}) do
@@ -77,12 +88,19 @@ local function landscapeBackground(background, layout, out)
 
   local column = contentWidth(sources.fileBody)
   local canvas = blank(header, column + width, height)
+  -- The art's drop shadow and transparent margin (below and to the right)
+  -- are cut off, so the whole window is panel and it can be drawn larger.
+  local trim = shadowRows(footer)
+  local fullWidth = column + column + 1
   -- left column: bottom edge of the footer, then the window from the split up
   canvas:copyInto({0, 0}, footer:subImage({0, 0}, {width, leftCap}))
   copyPaneRows(canvas, pieces, split, total, 0, leftCap)
   -- right column: the window below the split, then the top edge of the header
   copyPaneRows(canvas, pieces, 0, split, column, 0)
   canvas:copyInto({column, split}, header:subImage({0, headerRows - rightCap}, {width, rightCap}))
+
+  canvas = canvas:subImage({0, trim}, {fullWidth, height - trim})
+  height = height - trim
 
   -- Written as a header (so the window title still draws over the left
   -- column's original header) and a body.
@@ -91,11 +109,12 @@ local function landscapeBackground(background, layout, out)
     fileBody = out .. ".body.png",
     fileHeader = out .. ".header.png",
   }
-  assets.add(files.fileBody, canvas:subImage({0, 0}, {column + width, bodyHeight}))
-  assets.add(files.fileHeader, canvas:subImage({0, bodyHeight}, {column + width, headerRows}))
+  assets.add(files.fileBody, canvas:subImage({0, 0}, {fullWidth, bodyHeight}))
+  assets.add(files.fileHeader, canvas:subImage({0, bodyHeight}, {fullWidth, headerRows}))
   return {
     split = split, total = total, height = height, column = column,
-    leftShift = leftCap - split,  -- pane y offset of the top section
+    leftShift = leftCap - trim - split,  -- pane y offset of the top section
+    rightShift = -trim,                  -- and of the bottom section
     background = files,
     pinTopRight = layout.pinTopRight or {},
     preferredScale = layout.preferredScale,

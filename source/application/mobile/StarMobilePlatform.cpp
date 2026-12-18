@@ -207,9 +207,21 @@ std::atomic_bool g_mobileCreativeMenuRequest{false};
 void setMobileAdmin(bool admin) { g_mobileAdmin.store(admin, std::memory_order_relaxed); }
 bool takeMobileCreativeMenuRequest() { return g_mobileCreativeMenuRequest.exchange(false, std::memory_order_relaxed); }
 int takeMobileHudVisibilityRequest() { return g_mobileHudVisibilityRequest.exchange(0, std::memory_order_relaxed); }
+// Open windows' screen rectangles: touch controls under them are hidden.
+std::mutex g_mobileWindowRectsMutex;
+std::vector<RectF> g_mobileWindowRects;
+void setMobileWindowRects(List<RectF> const& rects) {
+  std::lock_guard<std::mutex> lock(g_mobileWindowRectsMutex);
+  g_mobileWindowRects.assign(rects.begin(), rects.end());
+}
+std::vector<RectF> mobileWindowRects() {
+  std::lock_guard<std::mutex> lock(g_mobileWindowRectsMutex);
+  return g_mobileWindowRects;
+}
 void setMobileGameplayActive(bool active) {
   g_mobileGameplayActive.store(active, std::memory_order_relaxed);
   if (!active) {
+    setMobileWindowRects({});
     g_mobileInterfaceObstructed.store(false, std::memory_order_relaxed);
     g_mobileGamePaused.store(false, std::memory_order_relaxed);
     g_mobileHudVisibilityRequest.store(0, std::memory_order_relaxed);
@@ -5336,6 +5348,7 @@ private:
     bool gameplayActive = g_mobileGameplayActive.load(std::memory_order_relaxed);
     m_touchAdapter->setGameplayActive(gameplayActive);
     m_touchAdapter->setInterfaceObstructed(g_mobileInterfaceObstructed.load(std::memory_order_relaxed));
+    m_touchAdapter->setWindowRects(gameplayActive ? mobileWindowRects() : std::vector<RectF>());
     m_touchAdapter->setAdminActive(g_mobileAdmin.load(std::memory_order_relaxed));
     m_touchAdapter->setHotbarGroup(g_mobileHotbarGroup.load(std::memory_order_relaxed));
     m_touchAdapter->setFacingLeft(g_mobileFacingLeft.load(std::memory_order_relaxed));

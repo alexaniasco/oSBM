@@ -624,3 +624,32 @@ TEST(MobileControls, GameplayTapHidesTheCursorWhereItWas) {
     return m && !m->cursorVisible;
   }));
 }
+
+TEST(MobileControls, WindowsSitAboveTheControlsTheyCover) {
+  TouchDriver d;
+  MobileTouchElement jump;
+  jump.id = "jump"; jump.position = {0.2f, 0.5f};
+  jump.action = keyAction(Key::Space);
+  MobileTouchElement far;
+  far.id = "far"; far.position = {0.8f, 0.5f};
+  far.action = keyAction(Key::E);
+  d.adapter.setElements({jump, far});
+  auto pressed = [](List<InputEvent> const& events, Key key) {
+    return events.any([key](auto const& e) {
+      auto down = e.template ptr<KeyDownEvent>();
+      return down && down->key == key;
+    });
+  };
+
+  // A window over the left button (input space: y up): its touches go to
+  // the window, while a button clear of it still works.
+  d.adapter.setWindowRects({RectF(100, 150, 300, 350)});
+  EXPECT_FALSE(pressed(d.finger(SDL_EVENT_FINGER_DOWN, 1, 0.2f), Key::Space));
+  d.finger(SDL_EVENT_FINGER_UP, 1, 0.2f);
+  EXPECT_TRUE(pressed(d.finger(SDL_EVENT_FINGER_DOWN, 2, 0.8f), Key::E));
+  d.finger(SDL_EVENT_FINGER_UP, 2, 0.8f);
+
+  // Closed again: the button is back.
+  d.adapter.setWindowRects({});
+  EXPECT_TRUE(pressed(d.finger(SDL_EVENT_FINGER_DOWN, 3, 0.2f), Key::Space));
+}

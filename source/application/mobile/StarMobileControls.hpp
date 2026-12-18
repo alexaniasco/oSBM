@@ -4,6 +4,7 @@
 #include "StarJson.hpp"
 #include "StarString.hpp"
 #include "StarVector.hpp"
+#include "StarRect.hpp"
 
 #include "SDL3/SDL.h"
 
@@ -233,6 +234,10 @@ public:
   void setConfig(MobileTouchConfig config);
   void setGameplayActive(bool active);
   void setInterfaceObstructed(bool obstructed);
+  // Open windows' screen rectangles (game input space: render pixels, y up).
+  // Windows sit above the controls: one under a window is hidden and its
+  // touches go to the window.
+  void setWindowRects(std::vector<RectF> rects);
   void setAdminActive(bool admin);
   // True once after the creative menu button was pressed.
   bool takeCreativeMenuRequest();

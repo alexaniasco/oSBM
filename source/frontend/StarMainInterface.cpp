@@ -319,6 +319,10 @@ void MainInterface::togglePlainCraftingWindow() {
   m_craftingWindow = m_plainCraftingWindow;
 }
 
+List<RectF> MainInterface::windowScreenRects() const {
+  return m_paneManager.windowScreenRects();
+}
+
 bool MainInterface::windowsOpen() const {
   return (bool)m_paneManager.topPane({PaneLayer::Window});
 }

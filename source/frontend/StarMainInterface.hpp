@@ -78,6 +78,7 @@ public:
   void togglePlainCraftingWindow();
 
   bool windowsOpen() const;
+  List<RectF> windowScreenRects() const;
 
   MerchantPanePtr activeMerchantPane() const;
 

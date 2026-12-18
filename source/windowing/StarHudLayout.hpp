@@ -47,7 +47,7 @@ inline float pixelAlignedScale(float scale, float interfaceScale) {
 constexpr float MinMobileWindowScale = 0.5f;
 constexpr float MobileWindowPreferredScale = 1.2f;
 
-inline float mobileWindowFitScale(Vec2F windowSize, Vec2F paneSize, float interfaceScale, float preferred = 1.0f) {
+inline float mobileWindowFitScale(Vec2F windowSize, Vec2F paneSize, float interfaceScale, float preferred = 1.0f, bool align = true) {
   if (paneSize[0] <= 0 || paneSize[1] <= 0 || windowSize[0] <= 0 || windowSize[1] <= 0)
     return 1.0f;
   float fit = std::min(windowSize[0] / paneSize[0], windowSize[1] / paneSize[1]);
@@ -55,6 +55,8 @@ inline float mobileWindowFitScale(Vec2F windowSize, Vec2F paneSize, float interf
     return preferred;
   // Quantize so a pane that resizes by a pixel doesn't change scale every frame.
   float scale = std::max(MinMobileWindowScale, std::floor(fit * 64.0f) / 64.0f);
+  if (!align)
+    return scale;
   float aligned = pixelAlignedScale(scale, interfaceScale);
   // Aligning must not shrink a pane that fits at its normal size.
   return scale >= 1.0f ? std::max(1.0f, aligned) : aligned;

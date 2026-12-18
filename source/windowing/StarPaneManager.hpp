@@ -102,6 +102,9 @@ public:
   // True while a window is open on a device that could not hold ~55fps with
   // it (see render()): the HUD bars use the same alternate-frame replay.
   bool windowReplayActive() const;
+  // Screen rectangles (pixels, y up) of the open windows, so on-screen
+  // touch controls under them can step aside.
+  List<RectF> windowScreenRects() const;
 
 private:
   struct UiNavigationCandidate {

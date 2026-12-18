@@ -21,7 +21,7 @@ function patch(config, path)
         elseif pos[2] >= params.split then
           dx, dy = 0, params.leftShift
         else
-          dx, dy = params.column, 0
+          dx, dy = params.column, params.rightShift or 0
         end
         pos[1] = pos[1] + dx
         pos[2] = pos[2] + dy

@@ -74,6 +74,7 @@ void setMobileGameplayActive(bool active);
 int takeMobileHudVisibilityRequest();
 void setMobileInterfaceState(bool obstructed, unsigned hotbarGroup, bool facingLeft);
 void setMobileAdmin(bool admin);
+void setMobileWindowRects(List<RectF> const& rects);
 bool takeMobileCreativeMenuRequest();
 void setMobileGamePaused(bool paused);
 #endif
@@ -2259,6 +2260,7 @@ void ClientApplication::updateRunning(float dt) {
     setMobileInterfaceState(m_mainInterface->windowsOpen() || m_mainInterface->escapeDialogOpen(), m_player->inventory()->customBarGroup(), m_player->facingDirection() == Direction::Left);
     setMobileGamePaused(m_mainInterface->escapeDialogOpen());
     setMobileAdmin(m_player->isAdmin());
+    setMobileWindowRects(m_mainInterface->windowScreenRects());
     if (takeMobileCreativeMenuRequest())
       m_mainInterface->toggleCreativeMenu();
 #endif

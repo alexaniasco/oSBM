@@ -821,6 +821,22 @@ public:
     m_interfaceObstructed = obstructed;
   }
 
+  void setWindowRects(std::vector<RectF> rects) {
+    if (rects == m_windowRects)
+      return;
+    m_windowRects = std::move(rects);
+    // A finger holding a control that a window now covers lets go of it.
+    List<uint64_t> fingers;
+    for (auto const& pair : m_fingers.pairs()) {
+      if (auto element = findElement(pair.second.elementId)) {
+        if (coveredByWindow(*element))
+          fingers.append(pair.first);
+      }
+    }
+    for (auto finger : fingers)
+      cancelFinger(finger);
+  }
+
   void setGyroAvailable(bool available) {
     m_gyroAvailable = available;
     if (!m_gyroAvailable) {
@@ -1148,8 +1164,28 @@ public:
   }
 
 private:
+  // Whether an open window overlaps the control's disc.
+  bool coveredByWindow(MobileTouchElement const& element) const {
+    if (m_windowRects.empty())
+      return false;
+    Vec2F screen = canvasSize();
+    Vec2F input = inputCanvasSize();
+    if (screen[0] <= 0.0f || screen[1] <= 0.0f)
+      return false;
+    Vec2F center = toInputSpace(elementCenter(element));
+    float radius = controlRadius() * std::clamp(element.size, MinTouchElementSize, MaxTouchElementSize) * input[0] / screen[0];
+    for (auto const& rect : m_windowRects) {
+      Vec2F nearest = center.piecewiseClamp(rect.min(), rect.max());
+      if ((nearest - center).magnitudeSquared() < radius * radius)
+        return true;
+    }
+    return false;
+  }
+
   bool elementVisible(MobileTouchElement const& element) const {
     if (!element.enabled)
+      return false;
+    if (coveredByWindow(element))
       return false;
     if (element.action.kind == MobileTouchActionKind::CreativeMenu && (!m_adminActive || !m_gameplayActive))
       return false;
@@ -2328,6 +2364,7 @@ private:
   std::function<void(bool)> m_hudVisibilityHandler;
   std::function<uintptr_t(String const&)> m_textureLoader;
   bool m_interfaceObstructed = false;
+  std::vector<RectF> m_windowRects;
   bool m_adminActive = false;
   bool m_creativeMenuRequested = false;
   bool m_facingLeft = false;
@@ -2967,6 +3004,7 @@ void MobileTouchInputAdapter::setTextureLoader(std::function<uintptr_t(String co
 void MobileTouchInputAdapter::setFacingLeft(bool left) { m_impl->setFacingLeft(left); }
 void MobileTouchInputAdapter::setHotbarGroup(unsigned group) { m_impl->setHotbarGroup(group); }
 void MobileTouchInputAdapter::setInterfaceObstructed(bool obstructed) { m_impl->setInterfaceObstructed(obstructed); }
+void MobileTouchInputAdapter::setWindowRects(std::vector<RectF> rects) { m_impl->setWindowRects(std::move(rects)); }
 void MobileTouchInputAdapter::setAdminActive(bool admin) { m_impl->setAdminActive(admin); }
 bool MobileTouchInputAdapter::takeCreativeMenuRequest() { return m_impl->takeCreativeMenuRequest(); }
 void MobileTouchInputAdapter::setGyroAvailable(bool available) { m_impl->setGyroAvailable(available); }
