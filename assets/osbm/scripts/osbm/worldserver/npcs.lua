@@ -140,7 +140,8 @@ end
 -- for them: officers with sidearms first, then heavily armed special
 -- units, more and tougher with every star. With no new crime for a while
 -- the stars blink and drop one by one; dying, leaving the world or
--- losing every star sends the police away. The stars are published as a
+-- losing every star sends the police away. This holds in the Outpost / Ark
+-- as well, so its people are worth treating well. The stars are published as a
 -- world property, osbm.wanted.<player uuid> = {stars, searching}, which
 -- the client draws at the top of the screen.
 
@@ -214,8 +215,9 @@ end
 local function addHeat(playerId, amount)
   if not playerId or not amount or amount <= 0 then return end
   if world.entityType(playerId) ~= "player" then return end
-  -- No police in the Outpost / Ark or on ships.
-  if world.getProperty("nonCombat") or world.getProperty("ship.fuel") ~= nil then return end
+  -- The Outpost / Ark counts too: mistreat its people and the police come.
+  -- Ships stay out of it.
+  if world.getProperty("ship.fuel") ~= nil then return end
   local state = stateFor(playerId)
   state.heat = math.min(state.heat + amount, wanted.thresholds[#wanted.thresholds] * 1.5)
   state.lastCrime = world.time()
@@ -270,9 +272,6 @@ local function updateWanted(dt)
       -- Dying wipes the slate clean.
       local health = world.entityHealth(playerId)
       if health and health[1] <= 0 then
-        state.heat, state.stars = 0, 0
-      end
-      if world.getProperty("nonCombat") then
         state.heat, state.stars = 0, 0
       end
 

@@ -1453,12 +1453,15 @@ TileDamageResult WorldServer::damageTiles(List<Vec2I> const& positions, TileLaye
 }
 
 bool WorldServer::osbmDestructible() const {
+  // Planet surfaces, and the Outpost (the Ark) too: wrecking it is a crime
+  // like anywhere else (see /scripts/osbm/worldserver/npcs.lua), and it is
+  // put back as it was on the next visit. Missions and ships stay intact.
   auto parameters = m_worldTemplate ? m_worldTemplate->worldParameters() : VisitableWorldParametersConstPtr();
-  if (!parameters || parameters->type() != WorldParametersType::TerrestrialWorldParameters)
+  if (!parameters)
     return false;
-  if (auto nonCombat = m_worldProperties.ptr("nonCombat"))
-    return !nonCombat->optBool().value(false);
-  return true;
+  if (parameters->type() == WorldParametersType::TerrestrialWorldParameters)
+    return true;
+  return parameters->type() == WorldParametersType::FloatingDungeonWorldParameters && parameters->typeName == "outpost";
 }
 
 void WorldServer::osbmRememberEntity(EntityPtr const& entity) {
