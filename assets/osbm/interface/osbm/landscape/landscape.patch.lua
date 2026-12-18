@@ -3,6 +3,7 @@
 -- move right into the right column, and the background is replaced by the
 -- combined image built at load time.
 function patch(config, path)
+  if type(assets) ~= "table" then return config end
   local name = path:match("([^/]+)$")
   local ok, params = pcall(assets.json, "/interface/osbm/landscape/" .. name .. ".json")
   if not ok or not params then return config end

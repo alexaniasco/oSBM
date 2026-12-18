@@ -156,3 +156,56 @@ for i, layout in ipairs(layouts) do
     end
   end
 end
+
+-- A plain hotbar for phones: every slot of the action bar in one row, all
+-- the same size on a dark square, with none of the decorated frame (the
+-- empty-hand L/R letters and locks are part of that frame). Hand pairs and
+-- the tool slots are only told apart by a slightly wider gap. The layout
+-- is computed here, with the transparent background that sizes the pane
+-- and a selection frame spanning a hand pair; the patch on
+-- actionbar.config applies it.
+do
+  local slot, pitch, groupGap = 18, 19, 3
+  local cover = image("/interface/actionbar/actionbarcover.png")
+  local select = image("/interface/actionbar/selectedslot-essential.png")
+  if cover and select and cover:size()[1] == slot and select:size()[1] == slot + 2 then
+    local positions, x, y = {}, 1, 1
+    local function place(name)
+      positions[name] = {x, y}
+      x = x + pitch
+    end
+    local swapSize = 7
+    positions.swapCustomBar = {x, y + (slot - swapSize) // 2}
+    x = x + swapSize + groupGap
+    for i = 1, 3 do
+      place("customBar" .. i .. "L")
+      place("customBar" .. i .. "R")
+      x = x + groupGap
+    end
+    for i = 1, 4 do place("essentialBar" .. i) end
+    for i = 4, 6 do
+      x = x + groupGap
+      place("customBar" .. i .. "L")
+      place("customBar" .. i .. "R")
+    end
+    local pickupSize = 13
+    x = x + groupGap
+    positions.pickupToActionBar = {x, y + (slot - pickupSize) // 2}
+    x = x + pickupSize + 1
+    local height = slot + 2
+
+    assets.add("/interface/osbm/actionbar/background.png", blank(cover, x, height))
+    -- The essential slot's frame, widened across a hand pair.
+    local frame = select:size()
+    local half = frame[1] // 2
+    local width = pitch + slot + 2
+    local pair = blank(select, width, frame[2])
+    pair:copyInto({0, 0}, select:subImage({0, 0}, {half, frame[2]}))
+    for column = half, width - half - 1 do
+      pair:copyInto({column, 0}, select:subImage({half - 1, 0}, {1, frame[2]}))
+    end
+    pair:copyInto({width - half, 0}, select:subImage({frame[1] - half, 0}, {half, frame[2]}))
+    assets.add("/interface/osbm/actionbar/selectpair.png", pair)
+    assets.add("/interface/osbm/actionbar/layout.json", sb.printJson(positions))
+  end
+end

@@ -149,12 +149,16 @@ void PaneManager::fitPaneToWindow(PanePtr const& pane) {
   // give up to 15% of it back.
   bool custom = pane->mobilePreferredScale() > 0.0f;
   float preferred = custom ? pane->mobilePreferredScale() : MobileWindowPreferredScale;
-  float newScale = mobileWindowFitScale(window, Vec2F(pane->size()), m_context->interfaceScale(), preferred, !custom);
+  // Such a window keeps a margin to the screen edges and starts centered.
+  Vec2F fitArea = custom ? window - Vec2F::filled(2.0f * std::max(8.0f, window.min() * MobileWindowMarginFraction)) : window;
+  float newScale = mobileWindowFitScale(fitArea, Vec2F(pane->size()), m_context->interfaceScale(), preferred, !custom);
   bool freeFloating = pane->anchor() == PaneAnchor::None;
   if (newScale != oldScale) {
     // Positions are in the pane's own (render-scaled) units; keep the pane's
     // on-screen center where it was.
-    if (freeFloating) {
+    if (freeFloating && custom) {
+      pane->setPosition(Vec2I::round((window / newScale - Vec2F(pane->size())) / 2));
+    } else if (freeFloating) {
       Vec2F halfSize = Vec2F(pane->size()) / 2;
       Vec2F center = (Vec2F(pane->relativePosition()) + halfSize) * oldScale;
       pane->setPosition(Vec2I::round(center / newScale - halfSize));

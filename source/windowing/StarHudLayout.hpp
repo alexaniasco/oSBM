@@ -46,6 +46,9 @@ inline float pixelAlignedScale(float scale, float interfaceScale) {
 // where text stops being legible (such a pane is clamped to the top-left).
 constexpr float MinMobileWindowScale = 0.5f;
 constexpr float MobileWindowPreferredScale = 1.2f;
+// Windows that fill the screen keep this fraction of its smaller side clear
+// at each edge.
+constexpr float MobileWindowMarginFraction = 0.05f;
 
 inline float mobileWindowFitScale(Vec2F windowSize, Vec2F paneSize, float interfaceScale, float preferred = 1.0f, bool align = true) {
   if (paneSize[0] <= 0 || paneSize[1] <= 0 || windowSize[0] <= 0 || windowSize[1] <= 0)

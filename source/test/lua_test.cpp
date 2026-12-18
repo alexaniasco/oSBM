@@ -853,8 +853,9 @@ TEST(LuaTest, BundledHudPatchesRunInAssetSandbox) {
   auto actionBar = patch("interface/windowconfig/actionbar.config.patch.lua", JsonObject{
     {"paneLayout", layout}, {"actionBarSelectOffset", JsonArray{-1, -1}}, {"countMidAnchor", JsonArray{10, -6}}});
   EXPECT_TRUE(actionBar.queryBool("osbmResponsive"));
-  EXPECT_EQ(1.25f, actionBar.queryFloat("osbmRenderScale"));
-  // The art and layout are left alone; enlargement is a render scale.
+  EXPECT_EQ(1.6f, actionBar.queryFloat("osbmRenderScale"));
+  // Enlargement is a render scale. The plain one-row layout comes from the
+  // asset postLoad script; without it the art and layout are left alone.
   EXPECT_EQ(16, actionBar.query("paneLayout.slot.position[0]").toInt());
   EXPECT_EQ("/slot.png", actionBar.queryString("paneLayout.slot.backingImage"));
   auto teamBar = patch("interface/windowconfig/teambar.config.patch.lua", JsonObject{
