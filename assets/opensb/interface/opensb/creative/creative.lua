@@ -1,5 +1,11 @@
--- Mobile creative menu: every registered item in a paged grid, filtered by
--- category and name. Only usable while the player is an admin (/admin).
+-- Mobile creative menu: every registered item in a scrolling grid of cards,
+-- filtered by category and name. Only usable while the player is an admin
+-- (/admin).
+--
+-- The grid is virtual: the scroll area holds a small pool of cards plus two
+-- spacers that give it the height of the whole list, and the cards are moved
+-- to (and filled for) the rows in view as it scrolls. A widget per item would
+-- mean thousands of them.
 
 local CATEGORIES = {
   weapons = {activeitem = true},
@@ -19,10 +25,17 @@ local allItems = {}   -- {name, type}
 local filtered = {}
 local category = "all"
 local search = ""
-local page = 1
-local perPage = 1
 local fullStack = false
 local selectedButton
+
+local GRID = "grid"
+local COLUMNS = 3
+local TOP_PAD = 2
+local poolSize, rowHeight, columnWidth = 18, 41, 85
+local gridHeight = 170
+local shownFirstRow = nil   -- first row the pool shows; nil forces a redraw
+local cardItem = {}         -- pool card -> index in `filtered`
+local scrollToTop = 0       -- updates left to keep the list at its top
 
 local function inCategory(entry)
   if category == "all" then return true end
@@ -35,11 +48,11 @@ local function inCategory(entry)
   return true
 end
 
-local function pageCount()
-  return math.max(1, math.ceil(#filtered / perPage))
-end
-
 local BLANK = "/interface/osbm/creative/blank.png"
+-- Where each part of a card sits relative to the card (creative.config).
+local partOffsets = {
+  cardBack = {0, 0}, card = {0, 0}, icon = {19, 19}, slot = {10, 10}, name = {38, 35}, kind = {38, 3},
+}
 local ICON_BOX = 32
 local RARITY_COLORS = {
   common = {225, 225, 225}, uncommon = {120, 225, 110}, rare = {100, 175, 255},
@@ -73,7 +86,10 @@ local function display(entry)
       local okSize, size = pcall(root.imageSize, icon)
       if okSize and size and size[1] > 0 and size[2] > 0 then
         local scale = math.min(ICON_BOX / size[1], ICON_BOX / size[2])
-        info.icon = string.format("%s?scalenearest=%.3f", icon, scale)
+        -- Written with integers: "%.3f" follows the device locale and gives
+        -- "0,500" on a Spanish phone, which the image directive rejects.
+        local milli = math.floor(scale * 1000 + 0.5)
+        info.icon = string.format("%s?scalenearest=%d.%03d", icon, milli // 1000, milli % 1000)
       end
     end
   end
@@ -83,23 +99,61 @@ local function display(entry)
   return info
 end
 
-local function refreshPage()
-  page = math.max(1, math.min(page, pageCount()))
-  local first = (page - 1) * perPage
-  for i = 1, perPage do
-    local entry = filtered[first + i]
-    -- A broken (modded) item must not stop the rest of the page drawing.
-    local info = entry and display(entry)
-    widget.setVisible("cardBack" .. i, entry ~= nil)
-    widget.setVisible("card" .. i, entry ~= nil)
-    widget.setImage("icon" .. i, info and info.icon or BLANK)
-    widget.setVisible("slot" .. i, info ~= nil and info.icon == nil)
-    pcall(widget.setItemSlotItem, "slot" .. i, (info and not info.icon) and {name = entry.name, count = 1} or nil)
-    widget.setText("name" .. i, info and info.name or "")
-    if info then widget.setFontColor("name" .. i, info.color) end
-    widget.setText("kind" .. i, entry and (KIND_NAMES[entry.type] or "Varios") or "")
+local function w(name)
+  return GRID .. "." .. name
+end
+
+local function rowCount()
+  return math.ceil(#filtered / COLUMNS)
+end
+
+-- Total content height: never less than the area, so short lists start at
+-- the top instead of being pushed down by the scroll area.
+local function contentHeight()
+  return math.max(gridHeight, rowCount() * rowHeight + TOP_PAD)
+end
+
+local function fillCard(j, index, x, y)
+  local entry = index and filtered[index]
+  -- A broken (modded) item must not stop the rest of the grid drawing.
+  local info = entry and display(entry)
+  cardItem[j] = entry and index or nil
+  for _, part in ipairs({"cardBack", "card", "icon", "slot", "name", "kind"}) do
+    local offset = partOffsets[part]
+    widget.setPosition(w(part .. j), {x + offset[1], y + offset[2]})
   end
-  widget.setText("page", string.format("%d/%d", page, pageCount()))
+  widget.setVisible(w("cardBack" .. j), entry ~= nil)
+  widget.setVisible(w("card" .. j), entry ~= nil)
+  widget.setImage(w("icon" .. j), info and info.icon or BLANK)
+  widget.setVisible(w("slot" .. j), info ~= nil and info.icon == nil)
+  pcall(widget.setItemSlotItem, w("slot" .. j), (info and not info.icon) and {name = entry.name, count = 1} or nil)
+  widget.setText(w("name" .. j), info and info.name or "")
+  if info then widget.setFontColor(w("name" .. j), info.color) end
+  widget.setText(w("kind" .. j), entry and (KIND_NAMES[entry.type] or "Varios") or "")
+end
+
+-- Moves the pool onto the rows in view, if they changed.
+local function layoutGrid(force)
+  local height = contentHeight()
+  local offset = widget.getScrollOffset(GRID) or {0, 0}
+  local viewTop = offset[2] + gridHeight
+  local firstRow = math.max(0, math.floor((height - TOP_PAD - viewTop) / rowHeight))
+  if not force and firstRow == shownFirstRow then return end
+  shownFirstRow = firstRow
+  for j = 1, poolSize do
+    local row = firstRow + math.floor((j - 1) / COLUMNS)
+    local column = (j - 1) % COLUMNS
+    local index = row * COLUMNS + column + 1
+    local y = height - TOP_PAD - (row + 1) * rowHeight + 2
+    fillCard(j, index <= #filtered and index or nil, column * columnWidth, math.max(0, y))
+  end
+end
+
+local function resizeGrid()
+  local height = contentHeight()
+  local spacer = root.imageSize(BLANK)
+  widget.setPosition(w("spacerBottom"), {0, 0})
+  widget.setPosition(w("spacerTop"), {0, height - spacer[2]})
 end
 
 local function refilter()
@@ -109,8 +163,10 @@ local function refilter()
       filtered[#filtered + 1] = entry
     end
   end
-  page = 1
-  refreshPage()
+  widget.setText("count", string.format("%d items", #filtered))
+  resizeGrid()
+  scrollToTop = 3
+  layoutGrid(true)
 end
 
 local function setStatus(text)
@@ -124,7 +180,10 @@ local function highlightCategory(id)
 end
 
 function init()
-  perPage = config.getParameter("slotCount", 12)
+  poolSize = config.getParameter("poolSize", poolSize)
+  rowHeight = config.getParameter("rowHeight", rowHeight)
+  columnWidth = config.getParameter("columnWidth", columnWidth)
+  gridHeight = (widget.getSize(GRID) or {0, gridHeight})[2]
   for _, name in ipairs(root.allItems()) do
     local ok, itemType = pcall(root.itemType, name)
     if ok and itemType then
@@ -139,6 +198,14 @@ end
 function update(dt)
   -- Losing admin closes the menu.
   if not player.isAdmin() then pane.dismiss() end
+  if scrollToTop > 0 then
+    -- A new list starts at its top. The scroll area learns its new height
+    -- on its own update, so repeat this for a few updates.
+    local max = widget.getMaxScrollPosition(GRID) or {0, 0}
+    widget.setScrollOffset(GRID, {0, max[2]})
+    scrollToTop = scrollToTop - 1
+  end
+  layoutGrid(false)
 end
 
 function selectCategory(_, data)
@@ -162,23 +229,14 @@ function toggleQty()
   widget.setText("qty", fullStack and "Pila" or "x1")
 end
 
-function prevPage()
-  page = page > 1 and page - 1 or pageCount()
-  refreshPage()
-end
-
-function nextPage()
-  page = page < pageCount() and page + 1 or 1
-  refreshPage()
-end
-
 function cardClick(widgetName, data)
   if not player.isAdmin() then
     setStatus("^red;Requiere modo admin (/admin)")
     return
   end
-  local index = tonumber(data) or tonumber(widgetName:match("(%d+)$"))
-  local entry = index and filtered[(page - 1) * perPage + index]
+  local card = tonumber(data) or tonumber(widgetName:match("(%d+)$"))
+  local index = card and cardItem[card]
+  local entry = index and filtered[index]
   if not entry then return end
   local count = 1
   if fullStack and not UNSTACKABLE[entry.type] then

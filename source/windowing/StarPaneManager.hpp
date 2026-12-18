@@ -9,6 +9,8 @@
 namespace Star {
 
 STAR_CLASS(PaneManager);
+class ScrollArea;
+typedef shared_ptr<ScrollArea> ScrollAreaPtr;
 
 enum class PaneLayer {
   // A special class of window only meant to be used by PaneManager to display
@@ -213,6 +215,31 @@ private:
 
   Maybe<TouchTarget> m_touchTarget;
   bool m_dispatchingTouch = false;
+
+  // Touch swipe scrolling: a finger that lands in a scroll area is held back
+  // until it either moves (the content follows the finger, then keeps going
+  // with some momentum) or lifts / rests in place (then the press is replayed
+  // as a normal tap, so buttons and slots inside the area still work).
+  struct TouchSwipe {
+    PanePtr pane;
+    ScrollAreaPtr area;
+    InputEvent down;
+    Vec2I start;
+    Vec2I startOffset;
+    double startTime = 0.0;
+    bool scrolling = false;
+    bool released = false; // the press was replayed: the finger acts normally
+    Vec2F velocity;
+    Vec2I lastPosition;
+    double lastTime = 0.0;
+  };
+  Maybe<bool> handleTouchSwipe(InputEvent const& event);
+  void replaySwipePress();
+  Maybe<TouchSwipe> m_touchSwipe;
+  bool m_replayingSwipe = false;
+  ScrollAreaPtr m_flingArea;
+  Vec2F m_flingVelocity;
+  Vec2F m_flingOffset;
 
   bool m_hasUiSelection = false;
   bool m_sendingUiNavigationMouseMove = false;

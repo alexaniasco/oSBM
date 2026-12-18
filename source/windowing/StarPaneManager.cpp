@@ -24,6 +24,13 @@
 
 namespace Star {
 
+namespace {
+// Interface units a finger must travel before a touch becomes a swipe, and
+// the time a still finger waits before it counts as a press.
+float const TouchSwipeThreshold = 4.0f;
+double const TouchSwipeHoldTime = 0.4;
+}
+
 EnumMap<PaneLayer> const PaneLayerNames{
   {PaneLayer::Tooltip, "Tooltip"},
   {PaneLayer::ModalWindow, "ModalWindow"},
@@ -353,6 +360,11 @@ bool PaneManager::sendInputEvent(InputEvent const& event) {
   if (auto navigation = event.ptr<UiNavigationEvent>())
     return handleUiNavigation(navigation->direction);
 
+  if (!m_dispatchingTouch && !m_replayingSwipe && (event.is<MouseButtonDownEvent>() || event.is<MouseButtonUpEvent>() || event.is<MouseMoveEvent>())) {
+    if (auto handled = handleTouchSwipe(event))
+      return *handled;
+  }
+
   if (!m_dispatchingTouch && (event.is<MouseButtonDownEvent>() || event.is<MouseButtonUpEvent>() || event.is<MouseMoveEvent>())) {
     bool pressFeedback = false;
     auto resolved = touchResolvedEvent(event, pressFeedback);
@@ -648,6 +660,23 @@ void PaneManager::render() {
 }
 
 void PaneManager::update(float dt) {
+  // A finger resting in a scroll area without moving is a press, not a
+  // swipe: hand it over so holding and dragging (an item, say) still work.
+  if (m_touchSwipe && !m_touchSwipe->scrolling && !m_touchSwipe->released
+      && Time::monotonicTime() - m_touchSwipe->startTime > TouchSwipeHoldTime)
+    replaySwipePress();
+
+  if (m_flingArea) {
+    Vec2I max = m_flingArea->maxScrollPosition();
+    m_flingOffset += m_flingVelocity * dt;
+    m_flingVelocity *= std::exp(-dt * 3.5f);
+    Vec2F clamped = m_flingOffset.piecewiseClamp(Vec2F(), Vec2F(max));
+    m_flingArea->scrollAreaBy(Vec2I::round(clamped) - m_flingArea->scrollOffset());
+    if (clamped != m_flingOffset || vmag(m_flingVelocity) < 15.0f || !m_flingArea->active())
+      m_flingArea.reset();
+    m_flingOffset = clamped;
+  }
+
   auto newTooltipParentPane = getPaneAt(m_tooltipLastMousePos);
 
   bool updateTooltip = m_tooltipShowTimer.tick(dt) || (m_activeTooltip && (
@@ -970,6 +999,149 @@ Vec2I clampIntoRect(RectI const& rect, Vec2I const& point) {
   return {std::clamp(point[0], xLow, xHigh), std::clamp(point[1], yLow, yHigh)};
 }
 
+}
+
+namespace {
+
+// The innermost scroll area under `position` that has something to scroll,
+// or none if the finger is on a scroll bar (those keep their own dragging).
+ScrollAreaPtr scrollAreaAt(WidgetPtr const& root, Vec2I const& position) {
+  ScrollAreaPtr found;
+  WidgetPtr current = root;
+  while (current) {
+    if (is<ScrollBar>(current) || is<ScrollThumb>(current))
+      return {};
+    if (auto area = as<ScrollArea>(current)) {
+      Vec2I max = area->maxScrollPosition();
+      if ((area->verticalScroll() && max[1] > 0) || (area->horizontalScroll() && max[0] > 0))
+        found = area;
+    }
+    WidgetPtr next;
+    for (size_t i = current->numChildren(); i-- > 0;) {
+      auto child = current->getChildNum(i);
+      if (child && child->active() && child->inMember(position)) {
+        next = child;
+        break;
+      }
+    }
+    current = next;
+  }
+  return found;
+}
+
+}
+
+Maybe<bool> PaneManager::handleTouchSwipe(InputEvent const& event) {
+  if (auto down = event.ptr<MouseButtonDownEvent>()) {
+    m_touchSwipe.reset();
+    if (!down->fromTouch || down->mouseButton != MouseButton::Left)
+      return {};
+    // A new touch stops a list that is still coasting.
+    m_flingArea.reset();
+
+    Vec2I position = *m_context->mousePosition(event);
+    auto pane = getPaneAt(position);
+    if (!pane)
+      return {};
+    // Under a modal window, only the modal window takes touches.
+    if (auto modal = m_displayedPanes.ptr(PaneLayer::ModalWindow)) {
+      if (!modal->empty() && !modal->contains(pane))
+        return {};
+    }
+    auto area = scrollAreaAt(pane, panePosition(pane, position));
+    if (!area)
+      return {};
+
+    TouchSwipe swipe;
+    swipe.pane = pane;
+    swipe.area = area;
+    swipe.down = event;
+    swipe.start = position;
+    swipe.startOffset = area->scrollOffset();
+    swipe.startTime = swipe.lastTime = Time::monotonicTime();
+    swipe.lastPosition = position;
+    m_touchSwipe = swipe;
+    return true;
+  }
+
+  if (!m_touchSwipe)
+    return {};
+  auto& swipe = *m_touchSwipe;
+
+  if (swipe.released) {
+    if (event.is<MouseButtonUpEvent>())
+      m_touchSwipe.reset();
+    return {};
+  }
+
+  if (event.is<MouseMoveEvent>()) {
+    Vec2I position = *m_context->mousePosition(event);
+    Vec2I panePos = panePosition(swipe.pane, position);
+    Vec2I delta = panePos - panePosition(swipe.pane, swipe.start);
+    if (!swipe.scrolling && vmag(Vec2F(delta)) >= TouchSwipeThreshold)
+      swipe.scrolling = true;
+
+    if (swipe.scrolling) {
+      // The content follows the finger: offsets count up from the bottom (and
+      // from the left), so moving the finger up shows what is below.
+      Vec2I target = swipe.startOffset - delta;
+      if (!swipe.area->horizontalScroll())
+        target[0] = swipe.startOffset[0];
+      if (!swipe.area->verticalScroll())
+        target[1] = swipe.startOffset[1];
+      target = target.piecewiseClamp(Vec2I(), swipe.area->maxScrollPosition());
+      swipe.area->scrollAreaBy(target - swipe.area->scrollOffset());
+
+      double now = Time::monotonicTime();
+      double elapsed = now - swipe.lastTime;
+      if (elapsed > 0.0) {
+        Vec2F sample = Vec2F(panePos - panePosition(swipe.pane, swipe.lastPosition)) / (float)elapsed;
+        if (!swipe.area->horizontalScroll())
+          sample[0] = 0.0f;
+        if (!swipe.area->verticalScroll())
+          sample[1] = 0.0f;
+        float blend = (float)std::min(1.0, elapsed / 0.05);
+        swipe.velocity = swipe.velocity * (1.0f - blend) + sample * blend;
+      }
+      swipe.lastPosition = position;
+      swipe.lastTime = now;
+    }
+    return true;
+  }
+
+  if (event.is<MouseButtonUpEvent>()) {
+    if (swipe.scrolling) {
+      // Lifting the finger mid-motion lets the content coast; lifting it
+      // after a pause stops it where it is.
+      if (Time::monotonicTime() - swipe.lastTime < 0.1 && vmag(swipe.velocity) > 60.0f) {
+        m_flingArea = swipe.area;
+        m_flingVelocity = -swipe.velocity;
+        m_flingOffset = Vec2F(swipe.area->scrollOffset());
+      }
+      m_touchSwipe.reset();
+      return true;
+    }
+
+    // A tap: the held press, then this release.
+    replaySwipePress();
+    m_touchSwipe.reset();
+    m_replayingSwipe = true;
+    bool handled = sendInputEvent(event);
+    m_replayingSwipe = false;
+    return handled;
+  }
+
+  return {};
+}
+
+void PaneManager::replaySwipePress() {
+  if (!m_touchSwipe || m_touchSwipe->released)
+    return;
+  m_touchSwipe->released = true;
+  InputEvent down = m_touchSwipe->down;
+  m_replayingSwipe = true;
+  sendInputEvent(down);
+  m_replayingSwipe = false;
 }
 
 float PaneManager::touchRadiusInterface() const {
