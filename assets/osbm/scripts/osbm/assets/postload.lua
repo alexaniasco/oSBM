@@ -258,3 +258,92 @@ do
     end
   end
 end
+
+-- Quick menu (/interface/osbm/quickmenu.config): pill-shaped buttons in the
+-- game's grey palette, with a dark round badge on the left for the icon,
+-- and the icons themselves taken from the game's main bar art.
+do
+  local from = image("/interface/escmenu/escbutton.png")
+  if from then
+    local width, height = 176, 24
+    local radius = (height - 1) / 2
+    local cy = (height - 1) / 2
+    local badgeX, badgeRadius = 11.5, 11.5
+    local function capsuleDistance(x, y)
+      local dx = math.max(0, math.abs(x - (width - 1) / 2) - ((width - 1) / 2 - radius))
+      return math.sqrt(dx * dx + (y - cy) * (y - cy))
+    end
+    local function pill(fill, border, badge)
+      local img = blank(from, width, height)
+      for x = 0, width - 1 do
+        for y = 0, height - 1 do
+          local d = capsuleDistance(x, y)
+          if d <= radius + 0.25 then
+            local color = fill
+            if d > radius - 1.25 then
+              color = border
+            elseif y > height - 5 and d < radius - 1.25 then
+              -- A lighter band along the top, like the game's buttons.
+              color = {math.min(255, fill[1] + 14), math.min(255, fill[2] + 14), math.min(255, fill[3] + 14), fill[4]}
+            end
+            local bx = x - badgeX
+            local bd = math.sqrt(bx * bx + (y - cy) * (y - cy))
+            if bd <= badgeRadius then
+              color = bd > badgeRadius - 1 and border or badge
+            end
+            img:set(x, y, color)
+          end
+        end
+      end
+      return img
+    end
+    assets.add("/interface/osbm/quickmenu/pill.png", pill({38, 38, 38, 255}, {128, 128, 128, 255}, {20, 20, 20, 255}))
+    assets.add("/interface/osbm/quickmenu/pillhover.png", pill({74, 78, 82, 255}, {190, 190, 190, 255}, {28, 28, 28, 255}))
+    assets.add("/interface/osbm/quickmenu/pillpress.png", pill({98, 104, 108, 255}, {220, 220, 220, 255}, {34, 34, 34, 255}))
+
+    -- Icons: the first (top) frame of the main bar strips. Image rows
+    -- count from the bottom, so the top frame starts at height - frame.
+    local function frame(path, size)
+      local img = image(path)
+      if not img then return nil end
+      local s = img:size()
+      return img:subImage({0, s[2] - size}, {size, size})
+    end
+    local function icon(name, img)
+      if img then assets.add("/interface/osbm/quickmenu/" .. name .. ".png", img) end
+    end
+    -- The main bar icons sit in a square button frame (black and grey
+    -- rims on a dark fill); clear those colours so only the drawing is
+    -- left on the round badge, whose own dark fill hides the difference.
+    local frameColors = {
+      {0, 0, 0}, {38, 38, 38}, {81, 84, 87}, {80, 79, 91}
+    }
+    local function unframe(img)
+      if not img then return nil end
+      local s = img:size()
+      for x = 0, s[1] - 1 do
+        for y = 0, s[2] - 1 do
+          local c = img:get(x, y)
+          if (c[4] or 255) > 0 then
+            for _, f in ipairs(frameColors) do
+              if c[1] == f[1] and c[2] == f[2] and c[3] == f[3] then
+                img:set(x, y, {0, 0, 0, 0})
+                break
+              end
+            end
+          end
+        end
+      end
+      return img
+    end
+    icon("crafting", unframe(image("/interface/craftingbutton.png")))
+    icon("codex", unframe(image("/interface/codex.png")))
+    icon("collections", unframe(frame("/interface/collections.png", 18)))
+    icon("manipulator", unframe(frame("/interface/mmupgrade.png", 18)))
+    -- The songbook icon has a thicker frame: keep just the book inside it.
+    local songbook = image("/interface/songbook/iconSongbook.png")
+    icon("songbook", songbook and songbook:subImage({6, 6}, {10, 12}))
+    icon("options", image("/items/generic/crafting/cog.png"))
+    icon("close", image("/interface/x.png"))
+  end
+end
