@@ -1,32 +1,34 @@
 -- Landscape layouts for tall windows. Phones are wide and short, and a tall
 -- window is shrunk until it fits the height, which made the inventory small.
 -- Each window listed here is split at a height into a top and a bottom
--- section and laid out side by side; the background is rebuilt the same way
--- from the game's own images at load time.
+-- section laid out side by side, each a complete framed panel: the top
+-- section gets the bottom edge of the window's footer, the bottom section
+-- the top edge of its header. The background is built from the game's own
+-- images at load time.
 
 local function image(path)
   local ok, result = pcall(assets.image, path)
   return ok and result or nil
 end
 
--- Stacks footer, body and header (bottom to top) and returns the strip of
--- pane rows [from, to) as an image. Image rows count from the bottom, like
--- pane coordinates.
-local function paneStrip(pieces, from, to)
-  local width, total = pieces[1]:size()[1], 0
-  for _, piece in ipairs(pieces) do total = total + piece:size()[2] end
-  local strip = pieces[1]:subImage({0, 0}, {width, 1}):process(string.format("?scalenearest=1;%d", to - from))
-  local base = 0  -- pane y (from the bottom) of the current piece's bottom row
+-- A blank image of the given size, from any image.
+local function blank(from, width, height)
+  return from:subImage({0, 0}, {1, 1}):process(string.format("?scalenearest=%d;%d?multiply=00000000", width, height))
+end
+
+-- Stacks footer, body and header (bottom to top) and copies pane rows
+-- [from, to) into `canvas` at canvas row `at`. Image rows count from the
+-- bottom, like pane coordinates.
+local function copyPaneRows(canvas, pieces, from, to, x, at)
+  local base = 0  -- pane y of the current piece's bottom row
   for _, piece in ipairs(pieces) do
-    local h = piece:size()[2]
-    local lo, hi = math.max(from, base), math.min(to, base + h)
+    local size = piece:size()
+    local lo, hi = math.max(from, base), math.min(to, base + size[2])
     if hi > lo then
-      local part = piece:subImage({0, lo - base}, {width, hi - lo})
-      strip:copyInto({0, lo - from}, part)
+      canvas:copyInto({x, at + lo - from}, piece:subImage({0, lo - base}, {size[1], hi - lo}))
     end
-    base = base + h
+    base = base + size[2]
   end
-  return strip
 end
 
 -- Where the right column starts: on the left column's opaque right border,
@@ -43,51 +45,79 @@ local function contentWidth(img)
   return size[1]
 end
 
--- Builds a background twice as wide: the top section (from `split` up) on
--- the left and the bottom section on the right, both `height` tall. Written
--- as a header (so the window title still draws) and a body image.
-local function landscapeBackground(background, split, out)
-  local pieces = {}
+local function landscapeBackground(background, layout, out)
+  local pieces, sources = {}, {}
   for _, key in ipairs({"fileFooter", "fileBody", "fileHeader"}) do
     if background[key] then
       local piece = image(background[key])
       if not piece then return nil end
       pieces[#pieces + 1] = piece
+      sources[key] = piece
     end
   end
-  if #pieces == 0 then return nil end
+  local header, footer = sources.fileHeader, sources.fileFooter
+  if not (header and footer and sources.fileBody) then return nil end
   local width, total = pieces[1]:size()[1], 0
   for _, piece in ipairs(pieces) do
     if piece:size()[1] ~= width then return nil end
     total = total + piece:size()[2]
   end
-  local height = total - split
-  local left = paneStrip(pieces, split, total)
-  local right = paneStrip(pieces, 0, height)
-  local column = contentWidth(pieces[#pieces > 1 and 2 or 1])
-  local canvas = left:process("?scalenearest=2;1")
-  canvas:copyInto({0, 0}, left)
-  canvas:copyInto({column, 0}, right)
-  local headerHeight = background.fileHeader and pieces[#pieces]:size()[2] or 0
-  local bodyHeight = height - headerHeight
-  local files = {fileBody = out .. ".body.png"}
-  assets.add(files.fileBody, canvas:subImage({0, 0}, {width * 2, bodyHeight}))
-  if headerHeight > 0 then
-    files.fileHeader = out .. ".header.png"
-    assets.add(files.fileHeader, canvas:subImage({0, bodyHeight}, {width * 2, headerHeight}))
-  end
-  return column, height, files
+
+  local split = layout.split
+  -- Both columns end up the same height: the left one is the window from
+  -- the split up plus a bottom cap, the right one the window below the
+  -- split plus a top cap. Each cap is at least as tall as the layout asks
+  -- (footer art keeps its drop shadow below the border, so its cap must
+  -- reach past it); the column that would be shorter gets a taller cap.
+  local leftRows, rightRows = total - split, split
+  local height = math.max(leftRows + layout.footerCap, rightRows + layout.headerCap)
+  local leftCap, rightCap = height - leftRows, height - rightRows
+  local headerRows, footerRows = header:size()[2], footer:size()[2]
+  if leftCap > footerRows or rightCap > headerRows then return nil end
+
+  local column = contentWidth(sources.fileBody)
+  local canvas = blank(header, column + width, height)
+  -- left column: bottom edge of the footer, then the window from the split up
+  canvas:copyInto({0, 0}, footer:subImage({0, 0}, {width, leftCap}))
+  copyPaneRows(canvas, pieces, split, total, 0, leftCap)
+  -- right column: the window below the split, then the top edge of the header
+  copyPaneRows(canvas, pieces, 0, split, column, 0)
+  canvas:copyInto({column, split}, header:subImage({0, headerRows - rightCap}, {width, rightCap}))
+
+  -- Written as a header (so the window title still draws over the left
+  -- column's original header) and a body.
+  local bodyHeight = height - headerRows
+  local files = {
+    fileBody = out .. ".body.png",
+    fileHeader = out .. ".header.png",
+  }
+  assets.add(files.fileBody, canvas:subImage({0, 0}, {column + width, bodyHeight}))
+  assets.add(files.fileHeader, canvas:subImage({0, bodyHeight}, {column + width, headerRows}))
+  return {
+    split = split, total = total, height = height, column = column,
+    leftShift = leftCap - split,  -- pane y offset of the top section
+    background = files,
+    pinTopRight = layout.pinTopRight or {},
+    preferredScale = layout.preferredScale,
+  }
 end
 
 local layouts = {
   {
     config = "/interface/windowconfig/playerinventory.config",
-    split = 137,
+    -- just above the tab strip: the character, armor, stats, tech and pet
+    -- panels go left, the tabs, grid and money right
+    split = 140,
+    -- rows of footer and header edge that close off each column: the
+    -- footer's include its 8-row drop shadow, its border and a little frame
+    footerCap = 12,
+    headerCap = 4,
     -- widgets moved to the top-right corner of the combined window, with a
-    -- nudge: the close button goes just above the trash slot
-    pinTopRight = {close = {0, 9}},
-    -- wide and short now, so it can grow on a phone (capped by the screen)
-    preferredScale = 1.5,
+    -- nudge: the close button sits in the band above the tabs
+    pinTopRight = {close = {0, 6}},
+    -- as large as the screen allows: the window is now wide and short, so
+    -- on a landscape phone it fills the height
+    preferredScale = 64,
   },
 }
 
@@ -96,17 +126,14 @@ for i, layout in ipairs(layouts) do
   local ok, config = pcall(assets.json, layout.config)
   local background = ok and config.paneLayout and config.paneLayout.background
   if background then
-    local out = string.format("/interface/osbm/landscape/background%d", i)
-    local width, height, files = landscapeBackground(background, layout.split, out)
-    if width then
+    local params = landscapeBackground(background, layout, string.format("/interface/osbm/landscape/background%d", i))
+    if params then
       -- The patch script finds its parameters by the window's file name.
       local name = layout.config:match("([^/]+)$")
-      assets.add("/interface/osbm/landscape/" .. name .. ".json", sb.printJson({split = layout.split,
-        width = width, height = height, background = files, pinTopRight = layout.pinTopRight or {},
-        preferredScale = layout.preferredScale}))
+      assets.add("/interface/osbm/landscape/" .. name .. ".json", sb.printJson(params))
       assets.patch(layout.config, patchPath)
     else
-      sb.logWarn("[osbm] landscape layout skipped for %s: background pieces differ", layout.config)
+      sb.logWarn("[osbm] landscape layout skipped for %s: unexpected background images", layout.config)
     end
   end
 end

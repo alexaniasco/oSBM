@@ -1,7 +1,7 @@
 -- Lays a tall window out side by side (see /scripts/osbm/assets/postload.lua):
--- widgets in the top section (y >= split) move down to the left column, the
--- rest move right into the right column, and the background is replaced by
--- the combined image built at load time.
+-- widgets in the top section (y >= split) move to the left column, the rest
+-- move right into the right column, and the background is replaced by the
+-- combined image built at load time.
 function patch(config, path)
   local name = path:match("([^/]+)$")
   local ok, params = pcall(assets.json, "/interface/osbm/landscape/" .. name .. ".json")
@@ -9,7 +9,6 @@ function patch(config, path)
   local layout = config.paneLayout or config.gui
   if not layout then return config end
 
-  local split, width, height = params.split, params.width, params.height
   for widgetName, widget in pairs(layout) do
     if type(widget) == "table" and widget.type ~= "background" and widget.type ~= "panefeature" then
       local pos = widget.position or widget.rect
@@ -17,12 +16,12 @@ function patch(config, path)
         local dx, dy
         local pin = params.pinTopRight[widgetName]
         if pin then
-          -- to the top-right corner of the wider window, nudged by `pin`
-          dx, dy = width + (pin[1] or 0), -split + (pin[2] or 0)
-        elseif pos[2] >= split then
-          dx, dy = 0, -split
+          -- same distance from the top-right corner, nudged by `pin`
+          dx, dy = params.column + (pin[1] or 0), params.height - params.total + (pin[2] or 0)
+        elseif pos[2] >= params.split then
+          dx, dy = 0, params.leftShift
         else
-          dx, dy = width, 0
+          dx, dy = params.column, 0
         end
         pos[1] = pos[1] + dx
         pos[2] = pos[2] + dy
