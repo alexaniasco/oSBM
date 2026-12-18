@@ -211,16 +211,11 @@ do
   end
 end
 
--- Living villages: every NPC type that runs the standard NPC script also
--- runs /scripts/osbm/npcs/living.lua (see there).
+-- Living villages: see /scripts/osbm/npcs/npctype.patch.lua.
 for _, path in ipairs(assets.scan(".npctype")) do
   local ok, npcType = pcall(assets.json, path)
-  if ok and type(npcType) == "table" and type(npcType.scripts) == "table" then
-    for _, script in ipairs(npcType.scripts) do
-      if script == "/npcs/bmain.lua" then
-        assets.patch(path, "/scripts/osbm/npcs/npctype.patch.lua")
-        break
-      end
-    end
+  if ok and type(npcType) == "table"
+      and (type(npcType.scripts) == "table" or type(npcType.statusControllerSettings) == "table") then
+    assets.patch(path, "/scripts/osbm/npcs/npctype.patch.lua")
   end
 end

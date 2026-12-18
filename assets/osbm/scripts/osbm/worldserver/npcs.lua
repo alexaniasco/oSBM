@@ -18,10 +18,16 @@ local function respawnDead()
   if type(dead) ~= "table" or #dead == 0 then return end
   world.setProperty("osbm.deadNpcs", nil)
   for _, entry in ipairs(dead) do
-    if type(entry) == "table" and entry.type and entry.species and type(entry.position) == "table" then
+    local alreadyBack = type(entry) == "table" and entry.uniqueId
+        and (world.loadUniqueEntity(entry.uniqueId) or 0) ~= 0
+    if not alreadyBack and type(entry) == "table" and entry.type and entry.species and type(entry.position) == "table" then
       local x, y = entry.position[1], entry.position[2]
       pcall(world.loadRegion, {x - 4, y - 4, x + 4, y + 4})
-      local params = {scriptConfig = {osbmRespawned = true, osbmExtra = entry.extra}}
+      local settings = type(entry.settings) == "table" and entry.settings or {}
+      settings.osbmRespawned = true
+      settings.osbmExtra = entry.extra
+      if entry.uniqueId then settings.uniqueId = entry.uniqueId end
+      local params = {scriptConfig = settings}
       local ok, id = pcall(world.spawnNpc, entry.position, entry.species, entry.type, entry.level or 1, entry.seed, params)
       if not ok or not id then
         ok, id = pcall(world.spawnNpc, entry.position, entry.species, entry.type, entry.level or 1, nil, params)

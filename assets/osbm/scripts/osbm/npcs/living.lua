@@ -17,11 +17,13 @@
 -- player arrives (/scripts/osbm/worldserver/npcs.lua), and villages get
 -- some extra villagers and guards.
 --
--- Left alone: the player's crew and followers, story characters (those
--- with a unique id in their configuration), NPCs on ships, and NPCs in
--- protected places (the outpost, the Ark, story dungeons), so no quest can
--- be broken. Tenants of colony deeds can be hurt but are not brought back
--- here: their deed already does that.
+-- Everyone can be hurt, story characters and the Outpost/Ark included
+-- (/scripts/osbm/npcs/status.lua lifts the Outpost's no-combat rule for
+-- them), and everyone who dies comes back when a player next arrives;
+-- story characters come back with their unique id and own settings, so
+-- their quests carry on. Only the player's own crew and followers are left
+-- alone (they fight beside the player, and the crew system already brings
+-- them back), and tenants of colony deeds are brought back by their deed.
 
 local osbmLiving = {
   civilianTeam = {type = "passive", team = 1},
@@ -38,11 +40,38 @@ local function osbmPosition()
 end
 
 local function osbmEligible()
-  if config.getParameter("uniqueId") then return false end
   if recruitable and recruitable.ownerUuid and recruitable.ownerUuid() then return false end
-  if world.getProperty("ship.fuel") ~= nil then return false end
-  if world.isTileProtected(osbmPosition()) then return false end
   return true
+end
+
+local function osbmSame(a, b)
+  if type(a) ~= type(b) then return false end
+  if type(a) ~= "table" then return a == b end
+  for k, v in pairs(a) do
+    if not osbmSame(v, b[k]) then return false end
+  end
+  for k in pairs(b) do
+    if a[k] == nil then return false end
+  end
+  return true
+end
+
+-- The settings this NPC was given on top of its type (a story character's
+-- unique id, dialog, interaction...), so it comes back as itself.
+local function osbmOwnSettings()
+  local ok, mine = pcall(config.getParameter, "")
+  if not ok or type(mine) ~= "table" then
+    return {uniqueId = config.getParameter("uniqueId")}
+  end
+  local okType, typeConfig = pcall(root.npcConfig, npc.npcType())
+  local base = okType and type(typeConfig) == "table" and typeConfig.scriptConfig or {}
+  local own = {}
+  for k, v in pairs(mine) do
+    if k ~= "osbmExtra" and k ~= "osbmRespawned" and not osbmSame(v, base[k]) then
+      own[k] = v
+    end
+  end
+  return own
 end
 
 local function osbmHostileTeam()
@@ -70,6 +99,7 @@ end
 
 local function osbmSpawnExtra()
   if config.getParameter("osbmExtra") or config.getParameter("osbmRespawned") then return end
+  if config.getParameter("uniqueId") or world.getProperty("nonCombat") then return end
   local npcType = npc.npcType()
   if not (npcType:find("villager") or npcType:find("guard")) then return end
   if math.random() > osbmLiving.extraChance then return end
@@ -150,7 +180,7 @@ end
 local osbmBaseDie = die
 function die()
   osbmBaseDie()
-  if not (osbmLiving.eligible and storage.osbmCivilian) then return end
+  if not osbmLiving.eligible then return end
   if tenant and tenant.isTenant and tenant.isTenant() then return end
   if status.resourcePositive("health") then return end
 
@@ -162,7 +192,9 @@ function die()
     level = npc.level(),
     seed = npc.seed(),
     position = storage.spawnPosition or osbmPosition(),
-    extra = config.getParameter("osbmExtra") and true or nil
+    extra = config.getParameter("osbmExtra") and true or nil,
+    uniqueId = entity.uniqueId() or config.getParameter("uniqueId"),
+    settings = osbmOwnSettings()
   })
   world.setProperty("osbm.deadNpcs", dead)
 end
