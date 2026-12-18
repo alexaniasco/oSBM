@@ -58,6 +58,8 @@ WidgetConstructResult GuiReader::paneFeatureHandler(String const&, Json const& c
       m_pane->setAnchorOffset(jsonToVec2I(config.get("offset")));
     if (config.getBool("positionLocked", false))
       m_pane->lockPosition();
+    if (config.contains("mobilePreferredScale"))
+      m_pane->setMobilePreferredScale(config.getFloat("mobilePreferredScale"));
   } else {
     throw StarException("Only Pane controls support the 'panefeature' command");
   }

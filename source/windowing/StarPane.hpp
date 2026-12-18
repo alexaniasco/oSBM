@@ -91,6 +91,10 @@ public:
   // by a fractional factor.
   float renderScale() const;
   void setRenderScale(float renderScale);
+  // Largest scale a phone fits this window at when there is room (0: the
+  // default for windows). Set by "panefeature": {"mobilePreferredScale"}.
+  float mobilePreferredScale() const;
+  void setMobilePreferredScale(float scale);
   void setAnchorOffset(Vec2I anchorOffset);
   bool hasDisplayed() const;
 
@@ -136,6 +140,7 @@ protected:
   PaneAnchor m_anchor;
   Vec2I m_anchorOffset;
   float m_renderScale = 1.0f;
+  float m_mobilePreferredScale = 0.0f;
   bool m_hasDisplayed;
 
   List<pair<String, AudioInstancePtr>> m_playingSounds;

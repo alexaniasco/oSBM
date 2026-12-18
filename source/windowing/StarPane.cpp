@@ -344,6 +344,14 @@ void Pane::setRenderScale(float renderScale) {
   m_renderScale = renderScale > 0.0f ? renderScale : 1.0f;
 }
 
+float Pane::mobilePreferredScale() const {
+  return m_mobilePreferredScale;
+}
+
+void Pane::setMobilePreferredScale(float scale) {
+  m_mobilePreferredScale = std::max(0.0f, scale);
+}
+
 void Pane::setAnchorOffset(Vec2I anchorOffset) {
   m_anchorOffset = anchorOffset;
 }
