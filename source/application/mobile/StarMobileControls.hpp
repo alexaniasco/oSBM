@@ -238,6 +238,10 @@ public:
   // Windows sit above the controls: one under a window is hidden and its
   // touches go to the window.
   void setWindowRects(std::vector<RectF> rects);
+  // While gameplay is momentarily out of the player's hands (beaming
+  // between the ship and a world, a world loading, a cinematic) every
+  // control is hidden and touches do nothing.
+  void setSuspended(bool suspended);
   void setAdminActive(bool admin);
   // True once after the creative menu button was pressed.
   bool takeCreativeMenuRequest();

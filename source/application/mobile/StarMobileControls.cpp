@@ -821,6 +821,12 @@ public:
     m_interfaceObstructed = obstructed;
   }
 
+  void setSuspended(bool suspended) {
+    if (suspended && !m_suspended)
+      cancelAll();
+    m_suspended = suspended;
+  }
+
   void setWindowRects(std::vector<RectF> rects) {
     if (rects == m_windowRects)
       return;
@@ -892,6 +898,11 @@ public:
   bool processSdlEvent(SDL_Event const& event) {
     if (m_gameplayActive && !overlayEnabled())
       return false;
+
+    if (m_suspended && m_gameplayActive) {
+      return event.type == SDL_EVENT_FINGER_DOWN || event.type == SDL_EVENT_FINGER_UP
+          || event.type == SDL_EVENT_FINGER_MOTION || event.type == SDL_EVENT_FINGER_CANCELED;
+    }
 
     if (event.type != SDL_EVENT_FINGER_DOWN
         && event.type != SDL_EVENT_FINGER_UP
@@ -1183,7 +1194,7 @@ private:
   }
 
   bool elementVisible(MobileTouchElement const& element) const {
-    if (!element.enabled)
+    if (!element.enabled || m_suspended)
       return false;
     if (coveredByWindow(element))
       return false;
@@ -2365,6 +2376,7 @@ private:
   std::function<uintptr_t(String const&)> m_textureLoader;
   bool m_interfaceObstructed = false;
   std::vector<RectF> m_windowRects;
+  bool m_suspended = false;
   bool m_adminActive = false;
   bool m_creativeMenuRequested = false;
   bool m_facingLeft = false;
@@ -3005,6 +3017,7 @@ void MobileTouchInputAdapter::setFacingLeft(bool left) { m_impl->setFacingLeft(l
 void MobileTouchInputAdapter::setHotbarGroup(unsigned group) { m_impl->setHotbarGroup(group); }
 void MobileTouchInputAdapter::setInterfaceObstructed(bool obstructed) { m_impl->setInterfaceObstructed(obstructed); }
 void MobileTouchInputAdapter::setWindowRects(std::vector<RectF> rects) { m_impl->setWindowRects(std::move(rects)); }
+void MobileTouchInputAdapter::setSuspended(bool suspended) { m_impl->setSuspended(suspended); }
 void MobileTouchInputAdapter::setAdminActive(bool admin) { m_impl->setAdminActive(admin); }
 bool MobileTouchInputAdapter::takeCreativeMenuRequest() { return m_impl->takeCreativeMenuRequest(); }
 void MobileTouchInputAdapter::setGyroAvailable(bool available) { m_impl->setGyroAvailable(available); }

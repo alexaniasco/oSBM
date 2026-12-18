@@ -214,6 +214,11 @@ void setMobileWindowRects(List<RectF> const& rects) {
   std::lock_guard<std::mutex> lock(g_mobileWindowRectsMutex);
   g_mobileWindowRects.assign(rects.begin(), rects.end());
 }
+// Beaming, loading or a cinematic: the touch controls step aside.
+std::atomic_bool g_mobileGameplaySuspended{false};
+void setMobileGameplaySuspended(bool suspended) {
+  g_mobileGameplaySuspended.store(suspended, std::memory_order_relaxed);
+}
 std::vector<RectF> mobileWindowRects() {
   std::lock_guard<std::mutex> lock(g_mobileWindowRectsMutex);
   return g_mobileWindowRects;
@@ -222,6 +227,7 @@ void setMobileGameplayActive(bool active) {
   g_mobileGameplayActive.store(active, std::memory_order_relaxed);
   if (!active) {
     setMobileWindowRects({});
+    g_mobileGameplaySuspended.store(false, std::memory_order_relaxed);
     g_mobileInterfaceObstructed.store(false, std::memory_order_relaxed);
     g_mobileGamePaused.store(false, std::memory_order_relaxed);
     g_mobileHudVisibilityRequest.store(0, std::memory_order_relaxed);
@@ -5349,6 +5355,7 @@ private:
     m_touchAdapter->setGameplayActive(gameplayActive);
     m_touchAdapter->setInterfaceObstructed(g_mobileInterfaceObstructed.load(std::memory_order_relaxed));
     m_touchAdapter->setWindowRects(gameplayActive ? mobileWindowRects() : std::vector<RectF>());
+    m_touchAdapter->setSuspended(gameplayActive && g_mobileGameplaySuspended.load(std::memory_order_relaxed));
     m_touchAdapter->setAdminActive(g_mobileAdmin.load(std::memory_order_relaxed));
     m_touchAdapter->setHotbarGroup(g_mobileHotbarGroup.load(std::memory_order_relaxed));
     m_touchAdapter->setFacingLeft(g_mobileFacingLeft.load(std::memory_order_relaxed));

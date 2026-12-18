@@ -75,6 +75,7 @@ int takeMobileHudVisibilityRequest();
 void setMobileInterfaceState(bool obstructed, unsigned hotbarGroup, bool facingLeft);
 void setMobileAdmin(bool admin);
 void setMobileWindowRects(List<RectF> const& rects);
+void setMobileGameplaySuspended(bool suspended);
 bool takeMobileCreativeMenuRequest();
 void setMobileGamePaused(bool paused);
 #endif
@@ -2261,6 +2262,9 @@ void ClientApplication::updateRunning(float dt) {
     setMobileGamePaused(m_mainInterface->escapeDialogOpen());
     setMobileAdmin(m_player->isAdmin());
     setMobileWindowRects(m_mainInterface->windowScreenRects());
+    // Beaming to or from a world (and its loading screen) or any cinematic.
+    setMobileGameplaySuspended(!m_cinematicOverlay->completed() || m_player->isTeleporting()
+        || !m_universeClient->worldClient() || !m_universeClient->worldClient()->inWorld());
     if (takeMobileCreativeMenuRequest())
       m_mainInterface->toggleCreativeMenu();
 #endif
