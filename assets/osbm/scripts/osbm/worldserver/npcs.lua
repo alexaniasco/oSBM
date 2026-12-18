@@ -17,7 +17,9 @@ end
 
 function addClient(clientId, isLocal)
   self.respawnIn = arrivalDelay
+  self.clearWanted = true
 end
+
 
 local function respawnDead()
   local dead = world.getProperty("osbm.deadNpcs")
@@ -128,3 +130,191 @@ function update(dt)
   self.respawnIn = nil
   respawnDead()
 end
+
+-- Wanted level -------------------------------------------------------------
+--
+-- Hurting or killing townsfolk and police (reported by
+-- /scripts/osbm/npcs/living.lua) and wrecking the place with explosives
+-- (reported by the engine through osbmDestruction) build up heat. Heat
+-- gives up to five stars, and while a player has stars the police come
+-- for them: officers with sidearms first, then heavily armed special
+-- units, more and tougher with every star. With no new crime for a while
+-- the stars blink and drop one by one; dying, leaving the world or
+-- losing every star sends the police away. The stars are published as a
+-- world property, osbm.wanted.<player uuid> = {stars, searching}, which
+-- the client draws at the top of the screen.
+
+local wanted = {
+  thresholds = {8, 35, 90, 180, 320},
+  tilesPerHeat = 6,
+  heatPerObject = 1.5,
+  coolDownAfter = 20,
+  starLossInterval = 12,
+  checkInterval = 1,
+  -- Police on the street per star, and how often reinforcements arrive.
+  officers = {2, 4, 6, 8, 11},
+  reinforceEvery = 6,
+  spawnMin = 28, spawnMax = 42,
+  swatFromStars = 3,
+}
+
+local players = {}   -- entity id -> {heat, stars, lastCrime, lastStarLoss, police = {ids}, reinforceIn}
+
+-- A player arriving starts with a clean record on this world.
+local function clearArrivals()
+  if not self.clearWanted then return end
+  self.clearWanted = false
+  for _, playerId in ipairs(world.players()) do
+    if not players[playerId] then
+      local uuid = world.entityUniqueId(playerId)
+      if uuid then world.setProperty("osbm.wanted." .. uuid, nil) end
+    end
+  end
+end
+
+local function starsFor(heat)
+  local stars = 0
+  for i, threshold in ipairs(wanted.thresholds) do
+    if heat >= threshold then stars = i end
+  end
+  return stars
+end
+
+local function publish(playerId, state)
+  local uuid = state.uuid or world.entityUniqueId(playerId)
+  if not uuid then return end
+  state.uuid = uuid
+  local searching = state.stars > 0 and world.time() - state.lastCrime > wanted.coolDownAfter
+  local value = state.stars > 0 and {stars = state.stars, searching = searching} or nil
+  if state.published == nil or state.published.stars ~= (value and value.stars)
+      or state.published.searching ~= (value and value.searching) then
+    world.setProperty("osbm.wanted." .. uuid, value)
+    state.published = {stars = value and value.stars, searching = value and value.searching}
+  end
+end
+
+local function standDown(state)
+  for _, id in ipairs(state.police or {}) do
+    if world.entityExists(id) then
+      world.sendEntityMessage(id, "osbmStandDown")
+    end
+  end
+  state.police = {}
+end
+
+local function stateFor(playerId)
+  local state = players[playerId]
+  if not state then
+    state = {heat = 0, stars = 0, lastCrime = 0, lastStarLoss = 0, police = {}, reinforceIn = 0}
+    players[playerId] = state
+  end
+  return state
+end
+
+local function addHeat(playerId, amount)
+  if not playerId or not amount or amount <= 0 then return end
+  if world.entityType(playerId) ~= "player" then return end
+  -- No police in the Outpost / Ark or on ships.
+  if world.getProperty("nonCombat") or world.getProperty("ship.fuel") ~= nil then return end
+  local state = stateFor(playerId)
+  state.heat = math.min(state.heat + amount, wanted.thresholds[#wanted.thresholds] * 1.5)
+  state.lastCrime = world.time()
+  local stars = starsFor(state.heat)
+  if stars > state.stars then
+    state.stars = stars
+    state.reinforceIn = 0
+  end
+  publish(playerId, state)
+end
+
+-- Called by NPC scripts (world.callScriptContext).
+function osbmCrime(playerId, amount)
+  addHeat(playerId, amount)
+end
+
+-- Called by the engine when explosions or fire wreck tiles and objects.
+function osbmDestruction(sourceId, tiles, objects)
+  addHeat(sourceId, (tiles or 0) / wanted.tilesPerHeat + (objects or 0) * wanted.heatPerObject)
+end
+
+local function spawnOfficer(playerId, state)
+  local position = world.entityPosition(playerId)
+  if not position then return end
+  local side = math.random() < 0.5 and -1 or 1
+  local spot
+  for _ = 1, 4 do
+    local x = position[1] + side * (wanted.spawnMin + math.random() * (wanted.spawnMax - wanted.spawnMin))
+    spot = groundNear(x, position[2])
+    if spot then break end
+    side = -side
+  end
+  if not spot then return end
+  local npcType = (state.stars >= wanted.swatFromStars and math.random() < 0.35 + 0.15 * (state.stars - wanted.swatFromStars))
+      and "osbmswat" or "osbmpolice"
+  local species = population.species[math.random(#population.species)]
+  local level = (world.threatLevel and world.threatLevel() or 1) + (state.stars - 1) * 0.5
+  local ok, id = pcall(world.spawnNpc, spot, species, npcType, level, nil, {scriptConfig = {osbmStars = state.stars}})
+  if ok and id then table.insert(state.police, id) end
+end
+
+local function updateWanted(dt)
+  clearArrivals()
+  local now = world.time()
+  for playerId, state in pairs(players) do
+    if not world.entityExists(playerId) then
+      -- Left the world: the stars and the police go too.
+      standDown(state)
+      if state.uuid then world.setProperty("osbm.wanted." .. state.uuid, nil) end
+      players[playerId] = nil
+    else
+      -- Dying wipes the slate clean.
+      local health = world.entityHealth(playerId)
+      if health and health[1] <= 0 then
+        state.heat, state.stars = 0, 0
+      end
+      if world.getProperty("nonCombat") then
+        state.heat, state.stars = 0, 0
+      end
+
+      -- Cooling down: a star at a time once no crime has been seen for a while.
+      if state.stars > 0 and now - state.lastCrime > wanted.coolDownAfter
+          and now - state.lastStarLoss > wanted.starLossInterval then
+        state.stars = state.stars - 1
+        state.heat = state.stars > 0 and wanted.thresholds[state.stars] or 0
+        state.lastStarLoss = now
+      end
+
+      local alive = {}
+      for _, id in ipairs(state.police) do
+        if world.entityExists(id) then table.insert(alive, id) end
+      end
+      state.police = alive
+
+      if state.stars == 0 then
+        if #state.police > 0 then standDown(state) end
+      else
+        state.reinforceIn = state.reinforceIn - dt
+        if state.reinforceIn <= 0 then
+          state.reinforceIn = wanted.reinforceEvery
+          local missing = wanted.officers[state.stars] - #state.police
+          for _ = 1, math.min(missing, 3) do
+            spawnOfficer(playerId, state)
+          end
+        end
+      end
+      publish(playerId, state)
+    end
+  end
+end
+
+local baseUpdate = update
+function update(dt)
+  baseUpdate(dt)
+  self.wantedIn = (self.wantedIn or wanted.checkInterval) - (dt or 0)
+  if self.wantedIn <= 0 then
+    self.wantedIn = wanted.checkInterval
+    local ok, err = pcall(updateWanted, wanted.checkInterval)
+    if not ok then sb.logWarn("[osbm] wanted level: %s", err) end
+  end
+end
+

@@ -243,3 +243,18 @@ do
     assets.add("/interface/osbm/creative/blank.png", blank(from, width, height))
   end
 end
+
+-- Weapons wreck buildings: see /scripts/osbm/projectiles/explosion.patch.lua.
+do
+  local function hasExplosion(path)
+    local ok, bytes = pcall(assets.bytes, path)
+    return ok and type(bytes) == "string" and bytes:find('"explosion"', 1, true) ~= nil
+  end
+  for _, extension in ipairs({".projectile", ".config"}) do
+    for _, path in ipairs(assets.scan("/projectiles/", extension)) do
+      if hasExplosion(path) then
+        assets.patch(path, "/scripts/osbm/projectiles/explosion.patch.lua")
+      end
+    end
+  end
+end

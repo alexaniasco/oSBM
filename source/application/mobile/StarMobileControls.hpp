@@ -243,6 +243,9 @@ public:
   // control is hidden and touches do nothing.
   void setSuspended(bool suspended);
   void setAdminActive(bool admin);
+  // The player's wanted level (0-5 stars) shown at the top of the screen;
+  // `searching` makes the stars blink while the heat dies down.
+  void setWanted(int stars, bool searching);
   // True once after the creative menu button was pressed.
   bool takeCreativeMenuRequest();
   void setHotbarGroup(unsigned group);

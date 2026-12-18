@@ -399,6 +399,19 @@ private:
   bool m_adjustPlayerStart;
   bool m_respawnInWorld;
   JsonObject m_worldProperties;
+
+  // oSBM destruction memory. On planet surfaces, explosions and fire break
+  // anything, dungeon buildings included; the tiles and objects they wreck
+  // are remembered as they were, and put back when a player next arrives,
+  // so a planet can be torn apart and found whole again. The memory is
+  // kept in a world property while nobody is on the world.
+  bool osbmDestructible() const;
+  void osbmRememberEntity(EntityPtr const& entity);
+  void osbmSaveDestruction();
+  void osbmRestoreDestruction();
+  HashMap<Vec2I, ServerTile> m_osbmTiles;
+  List<pair<EntityType, Json>> m_osbmEntities;
+  HashSet<EntityId> m_osbmRememberedEntities;
   StringMap<WorldPropertyListener> m_worldPropertyListeners;
 
   Maybe<pair<String, String>> m_newPlanetType;

@@ -1,0 +1,27 @@
+{
+  "type" : "osbmpolice",
+  "baseType" : "hostile",
+  "damageTeamType" : "enemy",
+  "damageTeam" : 1,
+  "persistent" : false,
+  "levelVariance" : [0, 0],
+
+  "scriptConfig" : {
+    "osbmPolice" : true
+  },
+
+  "items" : {
+    "override" : [
+      [0, [
+        {
+          "head" : [ {"name" : "caphead"} ],
+          "chest" : [ {"name" : "apexofficerjacket"} ],
+          "legs" : [ {"name" : "apexofficerpants"} ],
+          "primary" : [ "npcpistol", "npcmachinepistol" ]
+        }
+      ]]
+    ]
+  },
+
+  "dropPools" : [ ]
+}

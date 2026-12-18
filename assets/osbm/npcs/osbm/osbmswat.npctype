@@ -1,0 +1,27 @@
+{
+  "type" : "osbmswat",
+  "baseType" : "hostile",
+  "damageTeamType" : "enemy",
+  "damageTeam" : 1,
+  "persistent" : false,
+  "levelVariance" : [0, 0],
+
+  "scriptConfig" : {
+    "osbmPolice" : true
+  },
+
+  "items" : {
+    "override" : [
+      [0, [
+        {
+          "head" : [ {"name" : "humantier4head"} ],
+          "chest" : [ {"name" : "humantier4chest"} ],
+          "legs" : [ {"name" : "humantier4pants"} ],
+          "primary" : [ "npcassaultrifle", "npcshotgun", "npcsniperrifle" ]
+        }
+      ]]
+    ]
+  },
+
+  "dropPools" : [ ]
+}

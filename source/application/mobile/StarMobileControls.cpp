@@ -821,6 +821,50 @@ public:
     m_interfaceObstructed = obstructed;
   }
 
+  void setWanted(int stars, bool searching) {
+    m_wantedStars = std::clamp(stars, 0, 5);
+    m_wantedSearching = searching;
+  }
+
+  // Five stars across the top of the screen, filled up to the wanted level,
+  // like a police wanted meter. Drawn only while wanted.
+  void drawWanted(ImDrawList* draw) const {
+    if (m_wantedStars <= 0 || m_suspended)
+      return;
+    Vec2F drawScale = physicalToDrawScale();
+    Vec2F canvas = canvasSize();
+    float width = canvas[0] / drawScale[0];
+    float height = canvas[1] / drawScale[1];
+    float radius = std::max(9.0f, height * 0.028f);
+    float gap = radius * 2.35f;
+    ImVec2 first(width * 0.5f - gap * 2.0f, height * 0.155f);
+
+    double now = SDL_GetTicks() / 1000.0;
+    bool blinkOff = m_wantedSearching && std::fmod(now, 0.8) > 0.45;
+
+    for (int i = 0; i < 5; ++i) {
+      ImVec2 center(first.x + gap * i, first.y);
+      ImVec2 points[10];
+      for (int p = 0; p < 10; ++p) {
+        float angle = -1.5707963f + p * 0.62831853f;
+        float r = (p % 2 == 0) ? radius : radius * 0.45f;
+        points[p] = ImVec2(center.x + std::cos(angle) * r, center.y + std::sin(angle) * r);
+      }
+      bool lit = i < m_wantedStars && !blinkOff;
+      if (lit) {
+        // Concave star: the inner pentagon plus a triangle for each point.
+        ImVec2 inner[5] = {points[1], points[3], points[5], points[7], points[9]};
+        ImU32 gold = IM_COL32(255, 214, 64, 255);
+        draw->AddConvexPolyFilled(inner, 5, gold);
+        for (int p = 0; p < 10; p += 2)
+          draw->AddTriangleFilled(points[p], points[(p + 1) % 10], points[(p + 9) % 10], gold);
+      }
+      draw->AddPolyline(points, 10, IM_COL32(0, 0, 0, 220), ImDrawFlags_Closed, std::max(1.5f, radius * 0.16f));
+      if (!lit)
+        draw->AddPolyline(points, 10, IM_COL32(255, 255, 255, 110), ImDrawFlags_Closed, 1.0f);
+    }
+  }
+
   void setSuspended(bool suspended) {
     if (suspended && !m_suspended)
       cancelAll();
@@ -1168,6 +1212,8 @@ public:
 
     for (auto const& label : labels)
       drawLabelWithOutline(draw, label.pos, label.text.utf8Ptr(), labelColor, labelOutline);
+
+    drawWanted(draw);
   }
 
   bool overlayEnabled() const {
@@ -2377,6 +2423,8 @@ private:
   bool m_interfaceObstructed = false;
   std::vector<RectF> m_windowRects;
   bool m_suspended = false;
+  int m_wantedStars = 0;
+  bool m_wantedSearching = false;
   bool m_adminActive = false;
   bool m_creativeMenuRequested = false;
   bool m_facingLeft = false;
@@ -3018,6 +3066,7 @@ void MobileTouchInputAdapter::setHotbarGroup(unsigned group) { m_impl->setHotbar
 void MobileTouchInputAdapter::setInterfaceObstructed(bool obstructed) { m_impl->setInterfaceObstructed(obstructed); }
 void MobileTouchInputAdapter::setWindowRects(std::vector<RectF> rects) { m_impl->setWindowRects(std::move(rects)); }
 void MobileTouchInputAdapter::setSuspended(bool suspended) { m_impl->setSuspended(suspended); }
+void MobileTouchInputAdapter::setWanted(int stars, bool searching) { m_impl->setWanted(stars, searching); }
 void MobileTouchInputAdapter::setAdminActive(bool admin) { m_impl->setAdminActive(admin); }
 bool MobileTouchInputAdapter::takeCreativeMenuRequest() { return m_impl->takeCreativeMenuRequest(); }
 void MobileTouchInputAdapter::setGyroAvailable(bool available) { m_impl->setGyroAvailable(available); }

@@ -76,6 +76,7 @@ void setMobileInterfaceState(bool obstructed, unsigned hotbarGroup, bool facingL
 void setMobileAdmin(bool admin);
 void setMobileWindowRects(List<RectF> const& rects);
 void setMobileGameplaySuspended(bool suspended);
+void setMobileWanted(int stars, bool searching);
 bool takeMobileCreativeMenuRequest();
 void setMobileGamePaused(bool paused);
 #endif
@@ -2265,6 +2266,19 @@ void ClientApplication::updateRunning(float dt) {
     // Beaming to or from a world (and its loading screen) or any cinematic.
     setMobileGameplaySuspended(!m_cinematicOverlay->completed() || m_player->isTeleporting()
         || !m_universeClient->worldClient() || !m_universeClient->worldClient()->inWorld());
+    // Wanted level, kept by the world (/scripts/osbm/worldserver/npcs.lua).
+    {
+      int stars = 0;
+      bool searching = false;
+      if (auto worldClient = m_universeClient->worldClient()) {
+        Json wanted = worldClient->getProperty("osbm.wanted." + m_player->uuid().hex());
+        if (wanted.isType(Json::Type::Object)) {
+          stars = (int)wanted.getInt("stars", 0);
+          searching = wanted.getBool("searching", false);
+        }
+      }
+      setMobileWanted(stars, searching);
+    }
     if (takeMobileCreativeMenuRequest())
       m_mainInterface->toggleCreativeMenu();
 #endif

@@ -21,6 +21,8 @@
 #include "StarProjectile.hpp"
 #include "StarPlayer.hpp"
 #include "StarEntityFactory.hpp"
+#include "StarEncode.hpp"
+#include "StarPlant.hpp"
 #include "StarBiomeDatabase.hpp"
 #include "StarBiomePlacement.hpp"
 #include "StarDungeonGenerator.hpp"
@@ -342,6 +344,9 @@ bool WorldServer::addClient(ConnectionId clientId, SpawnTarget const& spawnTarge
   if (m_clientInfo.contains(clientId))
     return false;
 
+  if (m_clientInfo.empty())
+    osbmRestoreDestruction();
+
   Vec2F playerStart;
   if (spawnTarget.is<SpawnTargetPosition>()) {
     playerStart = spawnTarget.get<SpawnTargetPosition>();
@@ -408,6 +413,9 @@ bool WorldServer::addClient(ConnectionId clientId, SpawnTarget const& spawnTarge
 
 List<PacketPtr> WorldServer::removeClient(ConnectionId clientId) {
   auto const& info = m_clientInfo.get(clientId);
+
+  if (m_clientInfo.size() == 1)
+    osbmSaveDestruction();
 
   for (auto& p : m_scriptContexts)
     p.second->invoke("removeClient", clientId);
@@ -1323,11 +1331,19 @@ TileDamageResult WorldServer::damageTiles(List<Vec2I> const& positions, TileLaye
   Set<EntityPtr> damagedEntities;
   auto res = TileDamageResult::None;
 
+  bool osbmWrecking = (damage.type == TileDamageType::Explosive || damage.type == TileDamageType::Fire) && osbmDestructible();
+  size_t osbmTilesBefore = m_osbmTiles.size();
+  int osbmEntitiesBroken = 0;
+
   for (auto const& pos : positionSet) {
     if (auto tile = m_tileArray->modifyTile(pos)) {
       auto tileDamage = damage;
-      if (isTileProtected(pos))
+      if (osbmWrecking) {
+        if (m_osbmTiles.size() < 60000 && !m_osbmTiles.contains(pos))
+          m_osbmTiles.set(pos, *tile);
+      } else if (isTileProtected(pos)) {
         tileDamage.type = TileDamageType::Protected;
+      }
 
       auto tileRes = TileDamageResult::None;
       if (layer == TileLayer::Foreground) {
@@ -1345,6 +1361,10 @@ TileDamageResult WorldServer::damageTiles(List<Vec2I> const& positions, TileLaye
               entitySpacesSet.add(m_geometry.xwrap(entity->tilePosition() + space));
 
             bool broken = entity->damageTiles(entitySpacesSet.intersection(damagePositionSet).values(), sourcePosition, tileDamage);
+            if (osbmWrecking && broken) {
+              osbmRememberEntity(entity);
+              ++osbmEntitiesBroken;
+            }
             if (sourceEntity.isValid() && broken) {
               Maybe<String> name;
               if (auto object = as<Object>(entity))
@@ -1422,7 +1442,142 @@ TileDamageResult WorldServer::damageTiles(List<Vec2I> const& positions, TileLaye
     }
   }
 
+  // Tell the world scripts who wrecked what (the wanted level, see
+  // /scripts/osbm/worldserver/npcs.lua).
+  if (osbmWrecking && sourceEntity && (m_osbmTiles.size() > osbmTilesBefore || osbmEntitiesBroken > 0)) {
+    for (auto& p : m_scriptContexts)
+      p.second->invoke("osbmDestruction", *sourceEntity, (int)(m_osbmTiles.size() - osbmTilesBefore), osbmEntitiesBroken);
+  }
+
   return res;
+}
+
+bool WorldServer::osbmDestructible() const {
+  auto parameters = m_worldTemplate ? m_worldTemplate->worldParameters() : VisitableWorldParametersConstPtr();
+  if (!parameters || parameters->type() != WorldParametersType::TerrestrialWorldParameters)
+    return false;
+  if (auto nonCombat = m_worldProperties.ptr("nonCombat"))
+    return !nonCombat->optBool().value(false);
+  return true;
+}
+
+void WorldServer::osbmRememberEntity(EntityPtr const& entity) {
+  if (!is<Object>(entity) && !is<Plant>(entity))
+    return;
+  if (m_osbmRememberedEntities.contains(entity->entityId()) || m_osbmEntities.size() >= 4000)
+    return;
+  try {
+    m_osbmEntities.append({entity->entityType(), Root::singleton().entityFactory()->diskStoreEntity(entity)});
+    m_osbmRememberedEntities.add(entity->entityId());
+  } catch (std::exception const& e) {
+    Logger::warn("oSBM: could not remember a broken {}: {}", EntityTypeNames.getRight(entity->entityType()), outputException(e, false));
+  }
+}
+
+void WorldServer::osbmSaveDestruction() {
+  if (m_osbmTiles.empty() && m_osbmEntities.empty())
+    return;
+
+  // Merge with anything still waiting from an earlier visit.
+  osbmRestoreDestruction();
+  if (m_osbmTiles.empty() && m_osbmEntities.empty())
+    return;
+
+  DataStreamBuffer ds;
+  ds.writeVlqU(m_osbmTiles.size());
+  for (auto const& pair : m_osbmTiles) {
+    ds.writeVlqI(pair.first[0]);
+    ds.writeVlqI(pair.first[1]);
+    pair.second.write(ds);
+  }
+  JsonArray entities;
+  for (auto const& pair : m_osbmEntities)
+    entities.append(JsonObject{{"type", EntityTypeNames.getRight(pair.first)}, {"store", pair.second}});
+
+  m_worldProperties["osbm.destruction"] = JsonObject{
+    {"version", ServerTile::CurrentSerializationVersion},
+    {"tiles", base64Encode(ds.data())},
+    {"entities", std::move(entities)}
+  };
+  m_osbmTiles.clear();
+  m_osbmEntities.clear();
+  m_osbmRememberedEntities.clear();
+}
+
+void WorldServer::osbmRestoreDestruction() {
+  // Anything saved when the last player left joins what is in memory.
+  if (auto saved = m_worldProperties.maybeTake("osbm.destruction")) {
+    try {
+      if (saved->isType(Json::Type::Object)) {
+        VersionNumber version = saved->getUInt("version", ServerTile::CurrentSerializationVersion);
+        DataStreamBuffer ds(base64Decode(saved->getString("tiles", "")));
+        if (!ds.atEnd()) {
+          size_t count = ds.readVlqU();
+          for (size_t i = 0; i < count; ++i) {
+            Vec2I pos;
+            pos[0] = ds.readVlqI();
+            pos[1] = ds.readVlqI();
+            ServerTile tile;
+            tile.read(ds, version);
+            if (!m_osbmTiles.contains(pos))
+              m_osbmTiles.set(pos, std::move(tile));
+          }
+        }
+        for (auto const& entry : saved->getArray("entities", {}))
+          m_osbmEntities.append({EntityTypeNames.getLeft(entry.getString("type")), entry.get("store")});
+      }
+    } catch (std::exception const& e) {
+      Logger::warn("oSBM: could not read the destruction memory: {}", outputException(e, false));
+    }
+  }
+
+  // Only put things back while nobody is here to see it happen.
+  if (!m_clientInfo.empty() || (m_osbmTiles.empty() && m_osbmEntities.empty()))
+    return;
+
+  Set<Vec2I> sectors;
+  for (auto const& pair : m_osbmTiles)
+    sectors.add(Vec2I(pair.first[0] - pmod(pair.first[0], (int)WorldSectorSize), pair.first[1] - pmod(pair.first[1], (int)WorldSectorSize)));
+  for (auto const& sector : sectors)
+    generateRegion(RectI::withSize(sector, Vec2I::filled(WorldSectorSize)));
+
+  for (auto const& pair : m_osbmTiles) {
+    if (auto tile = modifyServerTile(pair.first)) {
+      auto rootSource = tile->rootSource;
+      *tile = pair.second;
+      tile->rootSource = rootSource;
+      tile->collisionCacheDirty = true;
+    }
+  }
+
+  auto entityFactory = Root::singleton().entityFactory();
+  for (auto const& pair : m_osbmEntities) {
+    try {
+      auto entity = entityFactory->diskLoadEntity(pair.first, pair.second);
+      auto tileEntity = as<TileEntity>(entity);
+      if (!tileEntity)
+        continue;
+      Vec2I at = tileEntity->tilePosition();
+      generateRegion(RectI::withSize(at, {1, 1}).padded(WorldSectorSize / 2));
+      // Skip it if the same thing still stands there.
+      bool present = false;
+      for (auto const& existing : m_entityMap->entitiesAtTile(at)) {
+        if (existing->entityType() == pair.first && as<TileEntity>(existing)->tilePosition() == at) {
+          present = true;
+          break;
+        }
+      }
+      if (!present)
+        addEntity(entity);
+    } catch (std::exception const& e) {
+      Logger::warn("oSBM: could not put back a broken entity: {}", outputException(e, false));
+    }
+  }
+
+  Logger::info("oSBM: restored {} tiles and {} objects wrecked on an earlier visit", m_osbmTiles.size(), m_osbmEntities.size());
+  m_osbmTiles.clear();
+  m_osbmEntities.clear();
+  m_osbmRememberedEntities.clear();
 }
 
 DungeonId WorldServer::dungeonId(Vec2I const& pos) const {
@@ -2585,8 +2740,18 @@ void WorldServer::removeEntity(EntityId entityId, bool andDie) {
   if (!entity)
     return;
 
-  if (auto tileEntity = as<TileEntity>(entity))
+  if (auto tileEntity = as<TileEntity>(entity)) {
+    if (andDie && !m_osbmTiles.empty()) {
+      for (auto const& space : tileEntity->spaces()) {
+        Vec2I at = m_geometry.xwrap(tileEntity->tilePosition() + space);
+        if (m_osbmTiles.contains(at) || m_osbmTiles.contains(at - Vec2I(0, 1))) {
+          osbmRememberEntity(entity);
+          break;
+        }
+      }
+    }
     updateTileEntityTiles(tileEntity, true);
+  }
 
   if (andDie)
     entity->destroy(nullptr);

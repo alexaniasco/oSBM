@@ -214,6 +214,14 @@ void setMobileWindowRects(List<RectF> const& rects) {
   std::lock_guard<std::mutex> lock(g_mobileWindowRectsMutex);
   g_mobileWindowRects.assign(rects.begin(), rects.end());
 }
+// The player's wanted level, read from the world each frame.
+std::atomic_int g_mobileWantedStars{0};
+std::atomic_bool g_mobileWantedSearching{false};
+void setMobileWanted(int stars, bool searching) {
+  g_mobileWantedStars.store(stars, std::memory_order_relaxed);
+  g_mobileWantedSearching.store(searching, std::memory_order_relaxed);
+}
+
 // Beaming, loading or a cinematic: the touch controls step aside.
 std::atomic_bool g_mobileGameplaySuspended{false};
 void setMobileGameplaySuspended(bool suspended) {
@@ -5356,6 +5364,8 @@ private:
     m_touchAdapter->setInterfaceObstructed(g_mobileInterfaceObstructed.load(std::memory_order_relaxed));
     m_touchAdapter->setWindowRects(gameplayActive ? mobileWindowRects() : std::vector<RectF>());
     m_touchAdapter->setSuspended(gameplayActive && g_mobileGameplaySuspended.load(std::memory_order_relaxed));
+    m_touchAdapter->setWanted(gameplayActive ? g_mobileWantedStars.load(std::memory_order_relaxed) : 0,
+        g_mobileWantedSearching.load(std::memory_order_relaxed));
     m_touchAdapter->setAdminActive(g_mobileAdmin.load(std::memory_order_relaxed));
     m_touchAdapter->setHotbarGroup(g_mobileHotbarGroup.load(std::memory_order_relaxed));
     m_touchAdapter->setFacingLeft(g_mobileFacingLeft.load(std::memory_order_relaxed));

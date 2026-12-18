@@ -72,6 +72,17 @@ local function osbmApplySize()
   }
 end
 
+-- Crimes raise the attacker's wanted level, kept by the world script
+-- (/scripts/osbm/worldserver/npcs.lua): {hurt, killed}.
+local osbmCrimes = {
+  civilian = {2, 12},
+  police = {4, 20}
+}
+
+local function osbmReportCrime(playerId, amount)
+  pcall(world.callScriptContext, "osbmNpcs", "osbmCrime", playerId, amount)
+end
+
 local function osbmPosition()
   return mcontroller.position()
 end
@@ -162,6 +173,31 @@ end
 local osbmBaseInit = init
 function init()
   osbmBaseInit()
+  osbmLiving.police = config.getParameter("osbmPolice") and true or false
+  message.setHandler("osbmStandDown", function()
+    npc.setDeathParticleBurst(nil)
+    npc.setDropPools({})
+    local bounds = mcontroller.boundBox()
+    local position = mcontroller.position()
+    local area = {bounds[1] + position[1], bounds[2] + position[2], bounds[3] + position[1], bounds[4] + position[2]}
+    if world.isVisibleToPlayer(area) then
+      status.addEphemeralEffect("beamoutanddie")
+    else
+      self.forceDie = true
+    end
+  end)
+  if osbmLiving.police then
+    -- Tougher the higher the wanted level they were sent for.
+    local stars = config.getParameter("osbmStars", 1)
+    status.setPersistentEffects("osbmPolice", {
+      {stat = "maxHealth", baseMultiplier = 1 + 0.35 * (stars - 1)},
+      {stat = "powerMultiplier", baseMultiplier = 1 + 0.2 * (stars - 1)},
+      {stat = "protection", amount = 4 * (stars - 1)}
+    })
+    status.setResourcePercentage("health", 1.0)
+    osbmLiving.eligible = false
+    return
+  end
   osbmLiving.eligible = osbmEligible()
   osbmLiving.timer = 0
   osbmLiving.lastPlayerNear = world.time()
@@ -202,6 +238,14 @@ end
 local osbmBaseDamage = damage
 function damage(args)
   osbmBaseDamage(args)
+  if args and args.sourceId and world.entityType(args.sourceId) == "player" then
+    -- Bandits and other outlaws are fair game; townsfolk and police are not.
+    if osbmLiving.police or (osbmLiving.eligible and storage.osbmCivilian) then
+      osbmLiving.lastAttacker = args.sourceId
+      osbmLiving.lastAttackTime = world.time()
+      osbmReportCrime(args.sourceId, (osbmLiving.police and osbmCrimes.police or osbmCrimes.civilian)[1])
+    end
+  end
   if not (osbmLiving.eligible and storage.osbmCivilian and args and args.sourceId) then return end
   if world.entityType(args.sourceId) ~= "player" then return end
 
@@ -224,6 +268,10 @@ end
 local osbmBaseDie = die
 function die()
   osbmBaseDie()
+  if osbmLiving.lastAttacker and world.time() - (osbmLiving.lastAttackTime or 0) < 6
+      and not status.resourcePositive("health") then
+    osbmReportCrime(osbmLiving.lastAttacker, (osbmLiving.police and osbmCrimes.police or osbmCrimes.civilian)[2])
+  end
   if not osbmLiving.eligible then return end
   if tenant and tenant.isTenant and tenant.isTenant() then return end
   if status.resourcePositive("health") then return end
