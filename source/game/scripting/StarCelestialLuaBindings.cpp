@@ -5,6 +5,7 @@
 #include "StarCelestialGraphics.hpp"
 #include "StarBiomeDatabase.hpp"
 #include "StarJsonExtra.hpp"
+#include "StarThread.hpp"
 
 namespace Star {
 
@@ -12,6 +13,24 @@ LuaCallbacks LuaBindings::makeCelestialCallbacks(Universe* universe) {
   LuaCallbacks callbacks;
 
   auto celestialDatabase = universe->celestialDatabase();
+
+  // The navigation console asks for every body's images and children each
+  // frame. celestialDatabase->parameters() hands back a copy whose lazily
+  // generated visitable parameters are rebuilt on every call, so drawing a
+  // system regenerated each planet's terrain parameters 60 times a second
+  // (~1.5ms a frame on a phone). Both answers are fixed once the body's data
+  // has arrived, so they are kept per coordinate; empty answers (data still
+  // loading) are not.
+  struct CelestialCallCache {
+    Mutex mutex;
+    Map<CelestialCoordinate, List<pair<String, float>>> worldImages;
+    Map<CelestialCoordinate, List<Json>> children;
+  };
+  auto cache = make_shared<CelestialCallCache>();
+  auto trimCache = [](auto& map) {
+    if (map.size() > 512)
+      map.clear();
+  };
   
   callbacks.registerCallback("planetParameters", [celestialDatabase](Json const& coords) -> Json {
       CelestialCoordinate coordinate = CelestialCoordinate(coords);
@@ -73,9 +92,20 @@ LuaCallbacks LuaBindings::makeCelestialCallbacks(Universe* universe) {
       CelestialCoordinate coordinate = CelestialCoordinate(coords);
       return celestialDatabase->hasChildren(coordinate);
     });
-  callbacks.registerCallback("children", [celestialDatabase](Json const& coords) -> List<Json> {
+  callbacks.registerCallback("children", [celestialDatabase, cache, trimCache](Json const& coords) -> List<Json> {
       CelestialCoordinate coordinate = CelestialCoordinate(coords);
-      return celestialDatabase->children(coordinate).transformed([](CelestialCoordinate const& c) { return c.toJson(); });
+      {
+        MutexLocker locker(cache->mutex);
+        if (auto cached = cache->children.ptr(coordinate))
+          return *cached;
+      }
+      auto children = celestialDatabase->children(coordinate).transformed([](CelestialCoordinate const& c) { return c.toJson(); });
+      if (!children.empty()) {
+        MutexLocker locker(cache->mutex);
+        trimCache(cache->children);
+        cache->children[coordinate] = children;
+      }
+      return children;
     });
   callbacks.registerCallback("childOrbits", [celestialDatabase](Json const& coords) -> List<int> {
       return celestialDatabase->childOrbits(CelestialCoordinate(coords));
@@ -98,9 +128,23 @@ LuaCallbacks LuaBindings::makeCelestialCallbacks(Universe* universe) {
       CelestialCoordinate coordinate = CelestialCoordinate(coords);
       return CelestialGraphics::drawSystemPlanetaryObject(celestialDatabase, coordinate);
     });
-  callbacks.registerCallback("worldImages", [celestialDatabase](Json const& coords) -> List<pair<String, float>> {
+  callbacks.registerCallback("worldImages", [celestialDatabase, cache, trimCache](Json const& coords) -> List<pair<String, float>> {
       CelestialCoordinate coordinate = CelestialCoordinate(coords);
-      return CelestialGraphics::drawWorld(celestialDatabase, coordinate);
+      {
+        MutexLocker locker(cache->mutex);
+        if (auto cached = cache->worldImages.ptr(coordinate))
+          return *cached;
+      }
+      auto images = CelestialGraphics::drawWorld(celestialDatabase, coordinate);
+      // A moon is drawn with its parent's parameters; wait for those too.
+      bool complete = !images.empty()
+          && (!coordinate.isSatelliteBody() || celestialDatabase->parameters(coordinate.parent()));
+      if (complete) {
+        MutexLocker locker(cache->mutex);
+        trimCache(cache->worldImages);
+        cache->worldImages[coordinate] = images;
+      }
+      return images;
     });
   callbacks.registerCallback("starImages", [celestialDatabase](Json const& coords, float twinkleTime) -> List<pair<String, float>> {
       CelestialCoordinate coordinate = CelestialCoordinate(coords);

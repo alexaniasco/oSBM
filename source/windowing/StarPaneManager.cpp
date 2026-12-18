@@ -464,10 +464,19 @@ void PaneManager::render() {
   if (!topPane({PaneLayer::Window, PaneLayer::ModalWindow}))
     m_windowReplay = false;
 #ifdef STAR_PLATFORM_MOBILE
-  // Phones engage it as soon as a window opens instead of waiting for the
-  // rate to fall (which showed as a dip, and with several windows a slide).
-  else
-    m_windowReplay = true;
+  // Phones engage it as soon as a second window opens instead of waiting for
+  // the rate to fall (which showed as a dip, and with several windows a
+  // slide). A single window costs well under a millisecond now and some
+  // animate every frame (the navigation console's orbits), so alone it
+  // renders at the full rate unless the frame rate actually falls.
+  else {
+    size_t windows = 0;
+    for (auto layer : {PaneLayer::Window, PaneLayer::ModalWindow})
+      if (auto panes = m_displayedPanes.ptr(layer))
+        windows += panes->size();
+    if (windows >= 2 || m_frameGapAvgUs > 18000.0f)
+      m_windowReplay = true;
+  }
 #else
   else if (m_frameGapAvgUs > 18000.0f)
     m_windowReplay = true;
