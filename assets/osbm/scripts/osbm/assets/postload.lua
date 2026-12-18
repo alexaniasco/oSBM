@@ -165,7 +165,8 @@ end
 -- and a selection frame spanning a hand pair; the patch on
 -- actionbar.config applies it.
 do
-  local slot, pitch, groupGap = 18, 19, 3
+  -- topMargin: clear rows above the slots, off the screen's top edge
+  local slot, pitch, groupGap, topMargin = 18, 19, 2, 4
   local cover = image("/interface/actionbar/actionbarcover.png")
   local select = image("/interface/actionbar/selectedslot-essential.png")
   if cover and select and cover:size()[1] == slot and select:size()[1] == slot + 2 then
@@ -192,7 +193,7 @@ do
     x = x + groupGap
     positions.pickupToActionBar = {x, y + (slot - pickupSize) // 2}
     x = x + pickupSize + 1
-    local height = slot + 2
+    local height = slot + 2 + topMargin
 
     assets.add("/interface/osbm/actionbar/background.png", blank(cover, x, height))
     -- The essential slot's frame, widened across a hand pair.

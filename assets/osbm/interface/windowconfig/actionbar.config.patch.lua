@@ -6,7 +6,8 @@
 -- from /scripts/osbm/assets/postload.lua): no decorated frame, each slot
 -- on a dark square whether it holds an item or not.
 function patch(config)
-  config.osbmRenderScale = 1.6
+  -- as large as the band beside the player HUD allows
+  config.osbmRenderScale = 1.75
   config.osbmResponsive = true
 
   if type(assets) ~= "table" then return config end
