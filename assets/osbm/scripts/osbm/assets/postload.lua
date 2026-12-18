@@ -219,3 +219,27 @@ for _, path in ipairs(assets.scan(".npctype")) do
     assets.patch(path, "/scripts/osbm/npcs/npctype.patch.lua")
   end
 end
+
+-- Creative menu cards (/interface/opensb/creative): a framed card, its
+-- hover and pressed overlays, and a blank image.
+do
+  local from = image("/interface/opensb/shaders/body.png")
+  if from then
+    local width, height = 83, 39
+    local function card(fill, border)
+      local img = blank(from, width, height)
+      for x = 0, width - 1 do
+        for y = 0, height - 1 do
+          local edge = x == 0 or y == 0 or x == width - 1 or y == height - 1
+          local color = edge and border or fill
+          if color then img:set(x, y, color) end
+        end
+      end
+      return img
+    end
+    assets.add("/interface/osbm/creative/card.png", card({18, 22, 32, 215}, {62, 74, 96, 255}))
+    assets.add("/interface/osbm/creative/cardhover.png", card({255, 255, 255, 22}, {130, 200, 255, 255}))
+    assets.add("/interface/osbm/creative/cardpress.png", card({130, 200, 255, 60}, {170, 225, 255, 255}))
+    assets.add("/interface/osbm/creative/blank.png", blank(from, width, height))
+  end
+end

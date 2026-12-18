@@ -31,9 +31,46 @@ local osbmLiving = {
   calmDownAfter = 30,
   watchRange = 60,
   alarmRange = 50,
-  extraChance = 0.6,
-  extraLimit = 40
+  extraChance = 0.8,
+  extraMax = 2,
+  extraLimit = 60,
+  -- Body sizes (percent, weight); see /stats/effects/osbmsize.
+  sizes = {{75, 1}, {85, 2}, {92, 2}, {100, 8}, {108, 3}, {115, 2}, {125, 1}}
 }
+
+local function osbmPickSize()
+  local total = 0
+  for _, size in ipairs(osbmLiving.sizes) do total = total + size[2] end
+  local roll = math.random() * total
+  for _, size in ipairs(osbmLiving.sizes) do
+    roll = roll - size[2]
+    if roll <= 0 then return size[1] end
+  end
+  return 100
+end
+
+local function osbmScalePoly(poly, scale)
+  if type(poly) ~= "table" then return nil end
+  local scaled = {}
+  for i, point in ipairs(poly) do
+    scaled[i] = {point[1] * scale, point[2] * scale}
+  end
+  return scaled
+end
+
+-- Story characters keep their size; everyone else gets one, once.
+local function osbmApplySize()
+  if config.getParameter("uniqueId") then return end
+  if not storage.osbmSize then storage.osbmSize = osbmPickSize() end
+  if storage.osbmSize == 100 then return end
+  status.setPersistentEffects("osbmSize", {"osbmsize" .. storage.osbmSize})
+  local scale = storage.osbmSize / 100
+  local base = mcontroller.baseParameters()
+  osbmLiving.sizeParameters = {
+    standingPoly = osbmScalePoly(base.standingPoly, scale),
+    crouchingPoly = osbmScalePoly(base.crouchingPoly, scale)
+  }
+end
 
 local function osbmPosition()
   return mcontroller.position()
@@ -102,20 +139,23 @@ local function osbmSpawnExtra()
   if config.getParameter("uniqueId") or world.getProperty("nonCombat") then return end
   local npcType = npc.npcType()
   if not (npcType:find("villager") or npcType:find("guard")) then return end
-  if math.random() > osbmLiving.extraChance then return end
-  local count = world.getProperty("osbm.extraNpcs") or 0
-  if count >= osbmLiving.extraLimit then return end
+  for _ = 1, osbmLiving.extraMax do
+    if math.random() > osbmLiving.extraChance then return end
+    local count = world.getProperty("osbm.extraNpcs") or 0
+    if count >= osbmLiving.extraLimit then return end
 
-  local base = storage.spawnPosition or osbmPosition()
-  local side = math.random() < 0.5 and -1 or 1
-  local target = {base[1] + side * (2 + math.random() * 4), base[2]}
-  if type(findGroundPosition) == "function" then
-    target = findGroundPosition(target, -6, 6)
-    if not target then return end
-  end
-  local params = {scriptConfig = {osbmExtra = true}}
-  if world.spawnNpc(target, npc.species(), npcType, npc.level(), nil, params) then
-    world.setProperty("osbm.extraNpcs", count + 1)
+    local base = storage.spawnPosition or osbmPosition()
+    local side = math.random() < 0.5 and -1 or 1
+    local target = {base[1] + side * (2 + math.random() * 6), base[2]}
+    if type(findGroundPosition) == "function" then
+      target = findGroundPosition(target, -6, 6)
+    end
+    if target then
+      local params = {scriptConfig = {osbmExtra = true}}
+      if world.spawnNpc(target, npc.species(), npcType, npc.level(), nil, params) then
+        world.setProperty("osbm.extraNpcs", count + 1)
+      end
+    end
   end
 end
 
@@ -127,6 +167,7 @@ function init()
   osbmLiving.lastPlayerNear = world.time()
   osbmLiving.lastAlarm = -math.huge
   if not osbmLiving.eligible then return end
+  osbmApplySize()
   osbmMakeCivilian()
   if storage.osbmCivilian and not storage.osbmSeen then
     storage.osbmSeen = true
@@ -137,6 +178,9 @@ end
 local osbmBaseUpdate = update
 function update(dt)
   osbmBaseUpdate(dt)
+  if osbmLiving.sizeParameters then
+    mcontroller.controlParameters(osbmLiving.sizeParameters)
+  end
   if not osbmLiving.eligible then return end
   osbmLiving.timer = osbmLiving.timer - dt
   if osbmLiving.timer > 0 then return end

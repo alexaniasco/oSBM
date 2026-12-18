@@ -1,0 +1,6 @@
+{
+  "name" : "osbmsize115",
+  "effectConfig" : {"scale" : 1.15},
+  "defaultDuration" : 1,
+  "scripts" : ["osbmsize.lua"]
+}

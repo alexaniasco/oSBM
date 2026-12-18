@@ -1115,7 +1115,9 @@ Maybe<InputEvent> PaneManager::touchResolvedEvent(InputEvent const& event, bool&
 List<RectF> PaneManager::windowScreenRects() const {
   List<RectF> rects;
   float interfaceScale = m_context->interfaceScale();
-  for (auto layer : {PaneLayer::Window, PaneLayer::ModalWindow}) {
+  // Tooltips too (an item's details from a long press on the hotbar), so
+  // they are not drawn under the touch controls either.
+  for (auto layer : {PaneLayer::Window, PaneLayer::ModalWindow, PaneLayer::Tooltip}) {
     if (auto panes = m_displayedPanes.ptr(layer)) {
       for (auto const& pair : *panes) {
         if (pair.first->active())
