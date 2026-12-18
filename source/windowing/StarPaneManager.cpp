@@ -108,8 +108,48 @@ void PaneManager::bringToTop(PanePtr const& pane) {
 
 void PaneManager::bringPaneAdjacent(PanePtr const& anchor, PanePtr const& adjacent, int gap) {
 #ifdef STAR_PLATFORM_MOBILE
+  // Fit both at their normal window scale (an inventory that fills the
+  // screen alone must leave room for the other), then shrink them together
+  // until the pair fits side by side, and center the pair.
+  m_pairedPaneScale.clear();
+  m_pairedPaneScale[anchor.get()] = 0.0f;
+  m_pairedPaneScale[adjacent.get()] = 0.0f;
   fitPaneToWindow(anchor);
   fitPaneToWindow(adjacent);
+  if (anchor->anchor() == PaneAnchor::None && adjacent->anchor() == PaneAnchor::None) {
+    Vec2F window(windowSize());
+    float margin = std::max(8.0f, window.min() * MobileWindowMarginFraction);
+    float anchorScale = anchor->renderScale();
+    float adjacentScale = adjacent->renderScale();
+    Vec2F anchorSize = Vec2F(anchor->size()) * anchorScale;
+    Vec2F adjacentSize = Vec2F(adjacent->size()) * adjacentScale;
+    float width = anchorSize[0] + gap + adjacentSize[0];
+    float height = std::max(anchorSize[1], adjacentSize[1]);
+    float factor = 1.0f;
+    if (width > 0.0f && height > 0.0f)
+      factor = std::min({1.0f, (window[0] - 2.0f * margin) / width, (window[1] - 2.0f * margin) / height});
+    factor = std::max(factor, MinMobileWindowScale / std::max(anchorScale, adjacentScale));
+    if (factor < 1.0f) {
+      anchorScale *= factor;
+      adjacentScale *= factor;
+      anchorSize *= factor;
+      adjacentSize *= factor;
+      width = anchorSize[0] + gap + adjacentSize[0];
+      anchor->setRenderScale(anchorScale);
+      adjacent->setRenderScale(adjacentScale);
+      m_paneRenderCache.remove(anchor.get());
+      m_paneRenderCache.remove(adjacent.get());
+    }
+    m_pairedPaneScale[anchor.get()] = anchorScale;
+    m_pairedPaneScale[adjacent.get()] = adjacentScale;
+    float left = std::max(0.0f, (window[0] - width) / 2.0f);
+    Vec2F anchorPos(left, std::max(0.0f, (window[1] - anchorSize[1]) / 2.0f));
+    Vec2F adjacentPos(left + anchorSize[0] + gap, std::max(0.0f, (window[1] - adjacentSize[1]) / 2.0f));
+    anchor->setPosition(Vec2I::round(anchorPos / anchorScale));
+    adjacent->setPosition(Vec2I::round(adjacentPos / adjacentScale));
+    bringToTop(adjacent);
+    return;
+  }
 #endif
   // Placement is done in screen interface units, so panes drawn at different
   // render scales (see fitPaneToWindow) still end up side by side.
@@ -147,11 +187,14 @@ void PaneManager::fitPaneToWindow(PanePtr const& pane) {
   // A window asking for its own scale (the landscape inventory fills the
   // screen height) gets exactly what fits: aligning to whole pixels would
   // give up to 15% of it back.
-  bool custom = pane->mobilePreferredScale() > 0.0f;
+  auto paired = m_pairedPaneScale.ptr(pane.get());
+  bool custom = !paired && pane->mobilePreferredScale() > 0.0f;
   float preferred = custom ? pane->mobilePreferredScale() : MobileWindowPreferredScale;
   // Such a window keeps a margin to the screen edges and starts centered.
   Vec2F fitArea = custom ? window - Vec2F::filled(2.0f * std::max(8.0f, window.min() * MobileWindowMarginFraction)) : window;
   float newScale = mobileWindowFitScale(fitArea, Vec2F(pane->size()), m_context->interfaceScale(), preferred, !custom);
+  if (paired && *paired > 0.0f)
+    newScale = std::min(newScale, *paired);
   bool freeFloating = pane->anchor() == PaneAnchor::None;
   if (newScale != oldScale) {
     // Positions are in the pane's own (render-scaled) units; keep the pane's
@@ -1161,6 +1204,9 @@ bool PaneManager::dismiss(PanePtr const& pane) {
   for (auto& layerPair : m_displayedPanes) {
     if (auto panePair = layerPair.second.maybeTake(pane)) {
       dismissed = true;
+      // The other window of a side-by-side pair goes back to its own size.
+      if (m_pairedPaneScale.contains(pane.get()))
+        m_pairedPaneScale.clear();
       ++m_displayedPanesVersion;
       panePair->first->dismissed();
       if (panePair->second)

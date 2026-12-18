@@ -177,6 +177,11 @@ private:
     Vec2I origin;
   };
   HashMap<Pane*, PaneRenderRecording> m_paneRenderCache;
+  // Phones: the two windows last placed side by side (an inventory and the
+  // container, merchant or crafting window opened with it), with the scale
+  // each was given so that both fit. Paired windows keep that scale, and
+  // ignore their own preferred scale, until one of them is dismissed.
+  HashMap<Pane*, float> m_pairedPaneScale;
   // Set by cursorHidden until the cursor moves visibly again: no tooltips.
   bool m_cursorHidden = false;
   int64_t m_paneRenderFrame = 0;
